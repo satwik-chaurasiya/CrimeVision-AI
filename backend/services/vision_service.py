@@ -4,9 +4,13 @@ Handles RT-DETR, SAM, CLIP, BLIP-2 models with OpenCV/PyTorch local fallback and
 """
 import os
 import cv2
-import torch
 import numpy as np
 from PIL import Image
+
+try:
+    import torch
+except ImportError:
+    torch = None
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 

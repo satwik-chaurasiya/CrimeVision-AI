@@ -165,3 +165,24 @@ def test_demo_case_creation_and_processing(client):
         assert len(bundle["fusion"]["timeline"]) >= 3
     finally:
         client.delete(f"/api/upload/cases/{case_id}")
+
+
+def test_render_spa_serving_mode(monkeypatch):
+    from config import API_CONFIG
+    dist_dir = Path(API_CONFIG["frontend_dist_dir"])
+    if not dist_dir.is_dir():
+        pytest.skip("frontend/dist not built")
+
+    monkeypatch.setitem(API_CONFIG, "serve_frontend", True)
+    spa_app = create_app()
+    spa_app.config["TESTING"] = True
+    with spa_app.test_client() as spa_client:
+        r_root = spa_client.get("/")
+        assert r_root.status_code == 200
+        assert b"CrimeVision AI" in r_root.data
+        r_api = spa_client.get("/api")
+        assert r_api.status_code == 200
+        assert "CrimeVision AI" in r_api.get_json()["service"]
+        r_health = spa_client.get("/api/health")
+        assert r_health.status_code == 200
+        assert r_health.get_json()["status"] == "healthy"

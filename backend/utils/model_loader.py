@@ -4,9 +4,13 @@ Supports local GPU/CPU PyTorch transformer models with fast deterministic fallba
 when offline, in lightweight mode, or when heavy weights are not cached locally.
 """
 from typing import Dict, Any
-import torch
 from config import MODEL_CONFIG
 from utils.logger import setup_logger
+
+try:
+    import torch
+except ImportError:
+    torch = None
 
 logger = setup_logger("model_loader")
 
@@ -14,7 +18,9 @@ _MODEL_CACHE: Dict[str, Any] = {}
 
 
 def _get_device() -> str:
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    if torch is not None and torch.cuda.is_available():
+        return "cuda"
+    return "cpu"
 
 
 def _allow_remote_hf_downloads() -> bool:

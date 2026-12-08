@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: crimevision-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: CRIMEVISION_MODEL_MODE
+        value: lightweight
+      - key: PRELOAD_MODELS
+        value: "false"
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: FRONTEND_DIST_DIR
+        value: /app/frontend_dist
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false

@@ -39,7 +39,17 @@ npm run dev
 ```
 Or on Windows PowerShell, run `.\start.ps1` from the repository root. Open `http://localhost:5173`, click **Demo Case** (or create a case and upload your own images, video, and audio), and explore the reconstructed timeline, 3D scene viewer, classifications, forensic chat, and PDF report.
 
-### Option B: Docker Compose Deployment
+### Option B: Deploy to Render (One-Click Blueprint or Web Service)
+The repository is preconfigured for Render using [render.yaml](render.yaml), the multi-stage root [Dockerfile](Dockerfile), and [backend/requirements-render.txt](backend/requirements-render.txt) (which uses `opencv-python-headless` and `gunicorn` to fit cleanly inside Render's Free tier memory/build limits while serving both the Flask API and the built React + Three.js dashboard from one URL).
+
+1. Push this repository to GitHub.
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New +** -> **Blueprint**, and select your `CrimeVision-AI` repository (Render automatically reads `render.yaml`).
+3. Optionally enter your `GROQ_API_KEY` when prompted (leave blank to use the built-in local forensic reasoning engine).
+4. Click **Apply** — Render will build the React + Three.js bundle and start Gunicorn on `$PORT`, passing health checks at `/api/health`.
+
+*(Alternatively, if deploying via Render's native Python runtime instead of Docker, use `./build.sh` as the Build Command and `cd backend && SERVE_FRONTEND=true gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 app:app` as the Start Command.)*
+
+### Option C: Docker Compose Deployment (Local Containers)
 ```bash
 docker compose up --build
 ```

@@ -1,0 +1,21 @@
+# Lightweight production dependencies tailored for Render Web Services (512 MB+ RAM)
+Flask>=3.0.0
+Flask-CORS>=4.0.0
+Werkzeug>=3.0.1
+gunicorn>=21.2.0
+
+# Vision & Image/Video Processing (headless OpenCV avoids libGL/X11 dependencies)
+opencv-python-headless>=4.9.0.80
+Pillow>=10.2.0
+numpy>=1.26.4
+scipy>=1.11.4
+
+# Report Generation
+reportlab>=4.0.9
+matplotlib>=3.8.2
+
+# LLM, Database & Utilities
+groq>=0.11.0
+SQLAlchemy>=2.0.25
+python-dotenv>=1.0.0
+requests>=2.31.0

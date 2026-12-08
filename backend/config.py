@@ -21,8 +21,13 @@ for _directory in (STORAGE_DIR, UPLOAD_DIR, TEMP_DIR, OUTPUT_DIR, REPORTS_DIR, L
 
 API_CONFIG = {
     "host": os.getenv("API_HOST", "0.0.0.0"),
-    "port": int(os.getenv("API_PORT", "5000")),
+    "port": int(os.getenv("PORT", os.getenv("API_PORT", "5000"))),
     "debug": os.getenv("FLASK_DEBUG", "False").lower() in ("true", "1", "yes"),
+    "serve_frontend": os.getenv("SERVE_FRONTEND", "false").lower() in ("true", "1", "yes"),
+    "frontend_dist_dir": os.getenv(
+        "FRONTEND_DIST_DIR",
+        str((BASE_DIR.parent / "frontend" / "dist").resolve()),
+    ),
     "max_content_length": 500 * 1024 * 1024,  # 500 MB
     "cors_origins": os.getenv("CORS_ORIGINS", "*").split(","),
 }

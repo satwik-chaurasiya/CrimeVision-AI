@@ -9,7 +9,8 @@ os.environ['USE_TORCH'] = 'YES'
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
 
-from flask import Flask, jsonify
+from pathlib import Path
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from config import API_CONFIG, MODEL_CONFIG
 from models.database import init_db
@@ -39,9 +40,11 @@ def create_app() -> Flask:
     if MODEL_CONFIG.get("preload"):
         preload_models()
 
-    @app.route("/", methods=["GET"])
-    def index():
-        return jsonify({
+    dist_dir = Path(API_CONFIG["frontend_dist_dir"])
+    serve_spa = API_CONFIG.get("serve_frontend") and dist_dir.is_dir()
+
+    def _api_info_payload():
+        return {
             "service": "CrimeVision AI - Intelligent Multimodal Forensic Analysis Platform",
             "version": "1.0.0",
             "status": "operational",
@@ -55,7 +58,11 @@ def create_app() -> Flask:
                 "pdf_report": "/api/results/<case_id>/report/pdf",
                 "chat": "/api/chat/<case_id>",
             },
-        }), 200
+        }
+
+    @app.route("/api", methods=["GET"])
+    def api_root():
+        return jsonify(_api_info_payload()), 200
 
     @app.route("/api/health", methods=["GET"])
     def health():
@@ -63,6 +70,16 @@ def create_app() -> Flask:
             "status": "healthy",
             "model_mode": MODEL_CONFIG.get("mode", "auto"),
         }), 200
+
+    @app.route("/", defaults={"path": ""}, methods=["GET"])
+    @app.route("/<path:path>", methods=["GET"])
+    def index(path: str):
+        if serve_spa:
+            candidate = (dist_dir / path).resolve() if path else None
+            if candidate and str(candidate).startswith(str(dist_dir.resolve())) and candidate.is_file():
+                return send_from_directory(str(dist_dir), path)
+            return send_from_directory(str(dist_dir), "index.html")
+        return jsonify(_api_info_payload()), 200
 
     app_logger.info("CrimeVision AI Flask application initialized")
     return app
