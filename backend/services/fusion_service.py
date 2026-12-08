@@ -6,7 +6,7 @@ Fuses visual detections, video event timelines, and witness audio transcripts in
 3. Plausible Scenario Hypotheses
 """
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 from utils.logger import setup_logger
 from utils.groq_utils import get_groq_client, get_config
