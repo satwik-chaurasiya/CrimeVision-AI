@@ -1,0 +1,162 @@
+"""
+End-to-end tests for CrimeVision AI Flask API and Multimodal Forensic Services.
+"""
+import io
+import os
+import sys
+import wave
+import math
+import struct
+import tempfile
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+os.environ["CRIMEVISION_MODEL_MODE"] = "lightweight"
+os.environ["PRELOAD_MODELS"] = "false"
+
+from app import create_app
+
+
+@pytest.fixture
+def client():
+    app = create_app()
+    app.config["TESTING"] = True
+    with app.test_client() as c:
+        yield c
+
+
+def _make_test_image_bytes() -> io.BytesIO:
+    img = np.full((320, 400, 3), 45, dtype=np.uint8)
+    cv2.rectangle(img, (120, 80), (190, 290), (210, 195, 185), -1)
+    cv2.rectangle(img, (210, 160), (285, 174), (220, 225, 230), -1)
+    ok, buf = cv2.imencode(".jpg", img)
+    assert ok
+    return io.BytesIO(buf.tobytes())
+
+
+def _make_test_wav_bytes() -> io.BytesIO:
+    sr = 16000
+    n_samples = int(sr * 1.5)
+    bio = io.BytesIO()
+    with wave.open(bio, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(n_samples):
+            t = i / sr
+            amp = 0.6 if 0.5 <= t <= 0.8 else 0.03
+            val = int(amp * 32767 * math.sin(2 * math.pi * 440 * t))
+            frames.extend(struct.pack("<h", val))
+        wf.writeframes(bytes(frames))
+    bio.seek(0)
+    return bio
+
+
+def _make_test_video_file(tmp_dir: Path) -> Path:
+    vpath = tmp_dir / "sample.mp4"
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(vpath), fourcc, 10.0, (320, 240))
+    for i in range(15):
+        frame = np.full((240, 320, 3), 35, dtype=np.uint8)
+        cv2.rectangle(frame, (40 + i * 8, 60), (95 + i * 8, 200), (200, 200, 210), -1)
+        writer.write(frame)
+    writer.release()
+    return vpath
+
+
+def test_health_and_index(client):
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert "CrimeVision AI" in r_index.get_json()["service"]
+
+    r_health = client.get("/api/health")
+    assert r_health.status_code == 200
+    assert r_health.get_json()["status"] == "healthy"
+
+
+def test_full_multimodal_pipeline_chat_and_pdf(client, tmp_path):
+    # 1. Create case
+    res = client.post("/api/upload/cases", json={"title": "Test Store Robbery", "description": "Pytest case"})
+    assert res.status_code == 201
+    case_id = res.get_json()["case"]["case_id"]
+
+    try:
+        # 2. Upload image, audio, video
+        vid_path = _make_test_video_file(tmp_path)
+        with open(vid_path, "rb") as vf:
+            up_res = client.post(
+                "/api/upload/evidence",
+                data={
+                    "case_id": case_id,
+                    "files": [
+                        (_make_test_image_bytes(), "scene.jpg"),
+                        (_make_test_wav_bytes(), "witness.wav"),
+                        (vf, "cctv.mp4"),
+                    ],
+                },
+                content_type="multipart/form-data",
+            )
+        assert up_res.status_code == 201
+        assert len(up_res.get_json()["uploaded"]) == 3
+
+        # 3. Process full case + witness note
+        proc_res = client.post(
+            f"/api/process/case/{case_id}",
+            json={"witness_transcript": "Suspect entered holding a knife and threatened the clerk before fleeing."},
+        )
+        assert proc_res.status_code == 200
+        bundle = proc_res.get_json()["bundle"]
+
+        assert len(bundle["image_analyses"]) == 1
+        assert len(bundle["video_analyses"]) == 1
+        assert len(bundle["audio_analyses"]) >= 2
+
+        fusion = bundle["fusion"]
+        assert fusion["classification"]["primary_classification"]
+        assert len(fusion["timeline"]) >= 3
+        assert len(fusion["hypotheses"]) >= 2
+
+        # 4. Annotated media serving check
+        ann_url = bundle["image_analyses"][0]["annotated_image_url"]
+        assert ann_url
+        media_res = client.get(ann_url)
+        assert media_res.status_code == 200
+        assert len(media_res.data) > 500
+
+        # 5. Persistent forensic chat check
+        chat1 = client.post(f"/api/chat/{case_id}", json={"message": "Were any weapons detected or mentioned?"})
+        assert chat1.status_code == 200
+        assert "knife" in chat1.get_json()["reply"]["content"].lower() or "weapon" in chat1.get_json()["reply"]["content"].lower()
+
+        hist_res = client.get(f"/api/chat/{case_id}")
+        assert hist_res.status_code == 200
+        assert len(hist_res.get_json()["history"]) == 2
+
+        # 6. PDF report generation check
+        pdf_res = client.get(f"/api/results/{case_id}/report/pdf")
+        assert pdf_res.status_code == 200
+        assert pdf_res.data.startswith(b"%PDF-")
+    finally:
+        client.delete(f"/api/upload/cases/{case_id}")
+
+
+def test_demo_case_creation_and_processing(client):
+    demo_res = client.post("/api/upload/demo")
+    assert demo_res.status_code == 201
+    case_id = demo_res.get_json()["case"]["case_id"]
+    try:
+        proc = client.post(f"/api/process/case/{case_id}", json={})
+        assert proc.status_code == 200
+        bundle = proc.get_json()["bundle"]
+        assert bundle["case"]["status"] == "analyzed"
+        assert len(bundle["fusion"]["timeline"]) >= 3
+    finally:
+        client.delete(f"/api/upload/cases/{case_id}")
