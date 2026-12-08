@@ -80,28 +80,46 @@ def load_clip_model() -> Dict[str, Any]:
 
 
 def load_blip2_model() -> Dict[str, Any]:
-    """Load BLIP-2 vision-language model or structured scene captioner fallback."""
+    """Load Image Captioning model (BLIP-2, BLIP, GIT, or Florence) or structured fallback."""
     if "blip2" in _MODEL_CACHE:
         return _MODEL_CACHE["blip2"]
 
     device = _get_device()
+    backend_choice = MODEL_CONFIG["blip2"].get("backend", "blip2")
     if _allow_remote_hf_downloads() or MODEL_CONFIG.get("mode") == "full":
         try:
-            from transformers import Blip2Processor, Blip2ForConditionalGeneration
-            model_id = MODEL_CONFIG["blip2"]["model_id"]
-            processor = Blip2Processor.from_pretrained(model_id)
-            model = Blip2ForConditionalGeneration.from_pretrained(model_id).to(device)
+            if backend_choice == "git":
+                from transformers import AutoProcessor, AutoModelForCausalLM
+                model_id = MODEL_CONFIG["blip2"]["git_model_id"]
+                processor = AutoProcessor.from_pretrained(model_id)
+                model = AutoModelForCausalLM.from_pretrained(model_id).to(device)
+            elif backend_choice == "blip":
+                from transformers import BlipProcessor, BlipForConditionalGeneration
+                model_id = MODEL_CONFIG["blip2"]["blip_model_id"]
+                processor = BlipProcessor.from_pretrained(model_id)
+                model = BlipForConditionalGeneration.from_pretrained(model_id).to(device)
+            elif backend_choice == "florence":
+                from transformers import AutoProcessor, AutoModelForCausalLM
+                model_id = MODEL_CONFIG["blip2"]["florence_model_id"]
+                processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+                model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True).to(device)
+            else:
+                from transformers import Blip2Processor, Blip2ForConditionalGeneration
+                model_id = MODEL_CONFIG["blip2"]["model_id"]
+                processor = Blip2Processor.from_pretrained(model_id)
+                model = Blip2ForConditionalGeneration.from_pretrained(model_id).to(device)
+
             model.eval()
-            bundle = {"mode": "transformers", "processor": processor, "model": model, "device": device}
+            bundle = {"mode": "transformers", "backend": backend_choice, "processor": processor, "model": model, "device": device}
             _MODEL_CACHE["blip2"] = bundle
-            logger.info("Loaded BLIP-2 model (%s) on %s", model_id, device)
+            logger.info("Loaded captioning model %s (%s) on %s", backend_choice, model_id, device)
             return bundle
         except Exception as exc:
-            logger.warning("BLIP-2 HF load failed (%s); falling back to structured captioner.", exc)
+            logger.warning("Captioning model HF load failed (%s); falling back to structured captioner.", exc)
 
-    bundle = {"mode": "heuristic_cv", "device": device}
+    bundle = {"mode": "heuristic_cv", "backend": "structured_cv", "device": device}
     _MODEL_CACHE["blip2"] = bundle
-    logger.info("Initialized BLIP-2 structured captioner on %s", device)
+    logger.info("Initialized structured scene captioner on %s", device)
     return bundle
 
 

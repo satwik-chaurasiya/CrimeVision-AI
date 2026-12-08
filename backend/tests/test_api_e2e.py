@@ -116,11 +116,16 @@ def test_full_multimodal_pipeline_chat_and_pdf(client, tmp_path):
         bundle = proc_res.get_json()["bundle"]
 
         assert len(bundle["image_analyses"]) == 1
+        assert len(bundle["image_analyses"][0]["hypotheses"]) >= 1
         assert len(bundle["video_analyses"]) == 1
+        assert "crime_classification" in bundle["video_analyses"][0]
         assert len(bundle["audio_analyses"]) >= 2
+        assert "timeline" in bundle["audio_analyses"][0]
 
         fusion = bundle["fusion"]
         assert fusion["classification"]["primary_classification"]
+        assert fusion["classification"]["llm_reasoning"]
+        assert "scene_3d" in fusion
         assert len(fusion["timeline"]) >= 3
         assert len(fusion["hypotheses"]) >= 2
 

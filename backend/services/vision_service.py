@@ -445,12 +445,126 @@ Return ONLY the refined two-line summary.
         cv2.imwrite(output_path, bgr)
         return output_path
 
+    def generate_image_hypotheses(
+        self,
+        detections: Dict[str, Any],
+        scene: Dict[str, Any],
+        refined_summary: str,
+    ) -> List[Dict[str, Any]]:
+        """Generate plausible scenario hypotheses directly from image evidence (Milestone 2.2)."""
+        try:
+            client = get_groq_client()
+            config = get_config()
+            if client is not None:
+                import json as _json
+                prompt = (
+                    "Based on this crime scene image analysis, return a JSON array of 2-3 concise "
+                    "scenario hypotheses (keys: title, likelihood, narrative).\n"
+                    f"Scene: {scene.get('primary_scene')}\n"
+                    f"People: {detections.get('people_count')}, Weapons: {detections.get('weapons_detected')}\n"
+                    f"Summary:\n{refined_summary}"
+                )
+                res = client.chat.completions.create(
+                    model=config["groq_model"],
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.25,
+                    max_tokens=350,
+                )
+                raw = res.choices[0].message.content.strip()
+                if raw.startswith("```"):
+                    raw = raw.strip("`").lstrip("json").strip()
+                parsed = _json.loads(raw)
+                if isinstance(parsed, list) and parsed:
+                    return parsed[:3]
+        except Exception as exc:
+            logger.debug("Local image hypothesis fallback (%s)", exc)
+
+        people = detections.get("people_count", 0)
+        weapons = detections.get("weapons_detected", [])
+        scene_name = scene.get("primary_scene", "Crime Scene")
+        hypotheses: List[Dict[str, Any]] = []
+
+        if weapons and people >= 1:
+            hypotheses.append({
+                "title": "Armed Confrontation or Threat",
+                "likelihood": "High",
+                "narrative": (
+                    f"Presence of {people} subject(s) alongside weapon indicator(s) ({', '.join(weapons)}) "
+                    f"in {scene_name} indicates an active armed threat, robbery, or defensive struggle."
+                ),
+            })
+        elif people >= 2:
+            hypotheses.append({
+                "title": "Multi-Subject Interaction / Altercation",
+                "likelihood": "Medium",
+                "narrative": (
+                    f"Multiple subjects ({people}) detected within {scene_name} suggest either a physical "
+                    "confrontation, witness presence, or coordinated entry."
+                ),
+            })
+        else:
+            hypotheses.append({
+                "title": "Post-Incident Scene / Evidence Remnant",
+                "likelihood": "Medium",
+                "narrative": (
+                    f"Visual inspection of {scene_name} shows {detections.get('total_detections', 0)} salient object(s) "
+                    "consistent with scene disturbance or abandoned forensic evidence."
+                ),
+            })
+
+        hypotheses.append({
+            "title": "Pre-Egress Surveillance Capture",
+            "likelihood": "Low" if weapons else "Medium",
+            "narrative": f"Frame likely captures subjects positioning or exiting through {scene_name}.",
+        })
+        return hypotheses
+
+    def build_3d_scene_layout(
+        self,
+        detections: Dict[str, Any],
+        scene: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Project 2D bounding boxes into normalized 3D forensic room coordinates for Three.js."""
+        dims = detections.get("dimensions", {"width": 640, "height": 480})
+        w = float(max(1, dims.get("width", 640)))
+        h = float(max(1, dims.get("height", 480)))
+
+        entities_3d = []
+        for idx, det in enumerate(detections.get("detections", [])):
+            x1, y1, x2, y2 = det["bbox"]
+            cx = (x1 + x2) / 2.0
+            by = y2  # ground contact proxy
+            box_h = max(1.0, y2 - y1)
+
+            # Map image X [0..w] -> [-5..5], bottom Y [0..h] -> depth Z [-5..5]
+            world_x = round(((cx / w) - 0.5) * 10.0, 2)
+            world_z = round(((by / h) - 0.5) * 8.0, 2)
+            cat = det.get("forensic_category", "Object")
+            height_est = 1.75 if cat == "Human" else (0.35 if cat == "Weapon" else max(0.4, round((box_h / h) * 2.2, 2)))
+
+            entities_3d.append({
+                "id": f"ent_{idx + 1}",
+                "label": det["label"],
+                "category": cat,
+                "confidence": det["confidence"],
+                "position": [world_x, round(height_est / 2.0, 2), world_z],
+                "dimensions": [0.55 if cat == "Human" else 0.4, height_est, 0.45],
+            })
+
+        return {
+            "scene_environment": scene.get("primary_scene", "Indoor Scene"),
+            "bounds": {"width": 12, "depth": 10, "height": 4},
+            "entities": entities_3d,
+        }
+
     def analyze_image(self, image_path: str, case_id: str = None, evidence_id: str = None) -> Dict[str, Any]:
         """Run full forensic image analysis pipeline on a single image."""
         detection_res = self.detect_objects(image_path)
         scene_res = self.classify_scene(image_path)
         raw_caption = self.generate_caption(image_path, detections=detection_res, scene=scene_res)
         refined_summary = self.refine_caption(raw_caption)
+        image_hypotheses = self.generate_image_hypotheses(detection_res, scene_res, refined_summary)
+        scene_3d = self.build_3d_scene_layout(detection_res, scene_res)
 
         boxes = [d["bbox"] for d in detection_res["detections"]]
         segmentation_res = self.segment_objects(image_path, boxes=boxes)
@@ -476,6 +590,8 @@ Return ONLY the refined two-line summary.
             "scene_classification": scene_res,
             "raw_caption": raw_caption,
             "refined_summary": refined_summary,
+            "hypotheses": image_hypotheses,
+            "scene_3d": scene_3d,
             "segmentation": segmentation_res,
             "annotated_image_url": annotated_rel_url,
         }

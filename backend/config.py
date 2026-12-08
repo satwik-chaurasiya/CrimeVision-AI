@@ -50,7 +50,11 @@ MODEL_CONFIG = {
         ],
     },
     "blip2": {
+        "backend": os.getenv("CAPTION_MODEL_BACKEND", "blip2").lower(),  # blip2 | blip | git | florence
         "model_id": os.getenv("BLIP2_MODEL_ID", "Salesforce/blip2-opt-2.7b"),
+        "blip_model_id": os.getenv("BLIP_MODEL_ID", "Salesforce/blip-image-captioning-base"),
+        "git_model_id": os.getenv("GIT_MODEL_ID", "microsoft/git-base"),
+        "florence_model_id": os.getenv("FLORENCE_MODEL_ID", "microsoft/Florence-2-base"),
         "max_new_tokens": 64,
     },
     "sam": {

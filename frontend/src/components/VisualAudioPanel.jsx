@@ -32,9 +32,19 @@ export default function VisualAudioPanel({ bundle, mode }) {
             <div style={{ fontSize: "0.82rem", whiteSpace: "pre-line", color: "#e2e8f0", marginBottom: "0.5rem" }}>
               {img.refined_summary || img.raw_caption}
             </div>
-            <div className="muted">
+            <div className="muted" style={{ marginBottom: img.hypotheses?.length ? "0.55rem" : 0 }}>
               People: <strong>{img.people_count}</strong> · Weapons: <strong>{img.weapon_count}</strong> · Total Detections: <strong>{img.total_detections}</strong>
             </div>
+            {img.hypotheses && img.hypotheses.length > 0 && (
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.5rem", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                <div className="muted" style={{ fontWeight: 600 }}>Image Scenario Hypotheses</div>
+                {img.hypotheses.map((h, hIdx) => (
+                  <div key={hIdx} style={{ fontSize: "0.78rem", background: "#0f172a", padding: "0.4rem 0.55rem", borderRadius: "6px" }}>
+                    <strong>{h.title}</strong> ({h.likelihood}): {h.narrative}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -47,11 +57,18 @@ export default function VisualAudioPanel({ bundle, mode }) {
         {videos.length === 0 && <div className="card muted">No analyzed videos for this case.</div>}
         {videos.map((vid, idx) => (
           <div key={idx} className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem", flexWrap: "wrap", gap: "0.4rem" }}>
               <strong style={{ fontSize: "0.88rem", display: "flex", alignItems: "center", gap: "0.4rem" }}>
                 <Film size={15} color="#a78bfa" /> {vid.filename}
               </strong>
-              <span className="badge badge-modality">{vid.duration_sec}s · {vid.dominant_scene}</span>
+              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                {vid.crime_classification && (
+                  <span className="badge badge-medium">
+                    {vid.crime_classification.crime_type} ({Math.round(vid.crime_classification.confidence * 100)}%)
+                  </span>
+                )}
+                <span className="badge badge-modality">{vid.duration_sec}s · {vid.dominant_scene}</span>
+              </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: "0.65rem" }}>
               {(vid.events || []).map((ev, eIdx) => (
@@ -107,7 +124,18 @@ export default function VisualAudioPanel({ bundle, mode }) {
             <div style={{ fontSize: "0.84rem", color: "#e2e8f0", marginBottom: "0.4rem" }}>
               "{aud.transcript}"
             </div>
-            <div className="muted">{aud.summary}</div>
+            <div className="muted" style={{ marginBottom: aud.timeline?.length ? "0.55rem" : 0 }}>{aud.summary}</div>
+            {aud.timeline && aud.timeline.length > 0 && (
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.45rem", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+                <div className="muted" style={{ fontWeight: 600 }}>Structured Audio Key Events ({aud.timeline.length})</div>
+                {aud.timeline.slice(0, 6).map((ev, eIdx) => (
+                  <div key={eIdx} style={{ fontSize: "0.77rem", background: "#0f172a", padding: "0.35rem 0.55rem", borderRadius: "6px" }}>
+                    <span style={{ fontFamily: "monospace", color: "#38bdf8" }}>{ev.timestamp_formatted}</span> ·{" "}
+                    <strong>{ev.event_type}</strong>: {ev.description}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

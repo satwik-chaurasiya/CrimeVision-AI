@@ -144,6 +144,23 @@ class VideoService:
         dominant_scene = max(scene_votes, key=scene_votes.get) if scene_votes else "Unknown Environment"
         peak_motion = max((e["motion_intensity"] for e in events), default=0.0)
 
+        # Milestone 4.2: Per-video crime type classification from second-by-second observations
+        if max_weapons > 0 and peak_motion > 0.08:
+            crime_type = "Armed Assault / Robbery"
+            crime_conf = 0.86
+        elif max_weapons > 0:
+            crime_type = "Armed Threat / Weapon Possession"
+            crime_conf = 0.78
+        elif peak_motion > 0.14 and max_people >= 2:
+            crime_type = "Physical Altercation / Assault"
+            crime_conf = 0.74
+        elif peak_motion > 0.06 and max_people >= 1:
+            crime_type = "Suspicious Activity / Trespassing"
+            crime_conf = 0.62
+        else:
+            crime_type = "Routine / Baseline Observation"
+            crime_conf = 0.55
+
         return {
             "evidence_id": evidence_id,
             "filename": Path(video_path).name,
@@ -155,5 +172,9 @@ class VideoService:
             "max_people_detected": max_people,
             "max_weapons_detected": max_weapons,
             "peak_motion_intensity": peak_motion,
+            "crime_classification": {
+                "crime_type": crime_type,
+                "confidence": crime_conf,
+            },
             "events": events,
         }

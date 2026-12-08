@@ -169,6 +169,47 @@ class AudioService:
             parts.append("Audio recording processed for acoustic spikes and witness statement extraction.")
         return " ".join(parts)
 
+    def extract_key_events_timeline(self, segments: List[Dict[str, Any]], acoustic: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Build a structured timeline of key forensic audio and witness events (Milestone 3.2)."""
+        timeline: List[Dict[str, Any]] = []
+        for seg in segments:
+            text = seg.get("text", "")
+            ent = self.extract_forensic_entities(text)
+            if ent["weapon_mentions"]:
+                cat = "Weapon Reference"
+                sev = "high"
+            elif ent["violence_actions"] or ent["distress_markers"]:
+                cat = "Threat / Distress Statement"
+                sev = "high"
+            elif ent["property_actions"]:
+                cat = "Suspect Action / Egress"
+                sev = "medium"
+            else:
+                cat = "Witness / Audio Segment"
+                sev = "low"
+
+            timeline.append({
+                "timestamp_sec": seg.get("start", 0.0),
+                "timestamp_formatted": seg.get("timestamp_formatted", "00:00.00"),
+                "event_type": cat,
+                "severity": sev,
+                "description": text,
+                "keywords": ent["weapon_mentions"] + ent["violence_actions"] + ent["property_actions"],
+            })
+
+        for spike in acoustic.get("acoustic_events", []):
+            timeline.append({
+                "timestamp_sec": spike["timestamp_sec"],
+                "timestamp_formatted": spike["timestamp_formatted"],
+                "event_type": "Acoustic Spike",
+                "severity": "medium" if spike["amplitude"] < 0.4 else "high",
+                "description": f"{spike['event_type']} (RMS={spike['amplitude']})",
+                "keywords": [],
+            })
+
+        timeline.sort(key=lambda item: item["timestamp_sec"])
+        return timeline
+
     def analyze_audio(self, audio_path: str, evidence_id: Optional[str] = None, hint_transcript: Optional[str] = None) -> Dict[str, Any]:
         """Transcribe audio, compute acoustic profile, and extract forensic indicators."""
         self._ensure_model()
@@ -229,6 +270,7 @@ class AudioService:
 
         entities = self.extract_forensic_entities(transcript_text)
         summary = self.summarize_transcript(transcript_text, entities)
+        key_events = self.extract_key_events_timeline(segments, acoustic)
 
         return {
             "evidence_id": evidence_id,
@@ -238,6 +280,7 @@ class AudioService:
             "sample_rate": sr,
             "transcript": transcript_text,
             "segments": segments,
+            "timeline": key_events,
             "acoustic_profile": acoustic,
             "forensic_entities": entities,
             "summary": summary,
@@ -259,6 +302,9 @@ class AudioService:
                 "text": line,
             })
 
+        acoustic = {"energy_envelope": [], "mean_rms": 0.0, "peak_rms": 0.0, "acoustic_events": []}
+        key_events = self.extract_key_events_timeline(segments, acoustic)
+
         return {
             "evidence_id": None,
             "filename": f"{speaker.lower().replace(' ', '_')}_statement.txt",
@@ -267,7 +313,8 @@ class AudioService:
             "sample_rate": 0,
             "transcript": transcript.strip(),
             "segments": segments,
-            "acoustic_profile": {"energy_envelope": [], "mean_rms": 0.0, "peak_rms": 0.0, "acoustic_events": []},
+            "timeline": key_events,
+            "acoustic_profile": acoustic,
             "forensic_entities": entities,
             "summary": summary,
         }

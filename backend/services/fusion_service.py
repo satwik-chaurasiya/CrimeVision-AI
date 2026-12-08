@@ -182,6 +182,9 @@ class FusionService:
             "confidence": primary["probability"],
             "severity": severity,
             "distribution": distribution,
+            "llm_reasoning": self._groq_classify_rationale(
+                primary["category"], severity, total_weapons, max_people, peak_motion, weapon_mentions, violence_mentions, property_mentions
+            ),
             "supporting_signals": {
                 "visual_weapons_detected": total_weapons,
                 "max_subjects_in_scene": max_people,
@@ -191,6 +194,46 @@ class FusionService:
                 "audio_property_cues": sorted(set(property_mentions)),
             },
         }
+
+    def _groq_classify_rationale(
+        self,
+        primary_category: str,
+        severity: str,
+        weapons: int,
+        people: int,
+        peak_motion: float,
+        weapon_mentions: List[str],
+        violence_mentions: List[str],
+        property_mentions: List[str],
+    ) -> str:
+        """Generate Groq LLM forensic classification rationale when API key is configured."""
+        try:
+            client = get_groq_client()
+            config = get_config()
+            if client is not None:
+                prompt = (
+                    f"In 2 objective forensic sentences, justify classifying this incident as '{primary_category}' "
+                    f"(severity: {severity}) given visual weapons={weapons}, max subjects={people}, "
+                    f"peak motion={peak_motion:.2f}, audio weapons={weapon_mentions}, "
+                    f"violence cues={violence_mentions}, property cues={property_mentions}."
+                )
+                resp = client.chat.completions.create(
+                    model=config["groq_model"],
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.2,
+                    max_tokens=140,
+                )
+                text = resp.choices[0].message.content.strip()
+                if text:
+                    return text
+        except Exception as exc:
+            logger.debug("Groq classification rationale fallback (%s)", exc)
+
+        return (
+            f"Classification '{primary_category}' ({severity} severity) is supported by "
+            f"{people} subject(s), {weapons} visual weapon indicator(s), peak video motion {peak_motion:.2f}, "
+            f"and {len(weapon_mentions) + len(violence_mentions) + len(property_mentions)} audio/witness forensic cue(s)."
+        )
 
     def generate_hypotheses(
         self,
@@ -278,6 +321,43 @@ class FusionService:
         ]
         return hypotheses
 
+    def build_3d_reconstruction(
+        self,
+        image_analyses: List[Dict[str, Any]],
+        video_analyses: List[Dict[str, Any]],
+        classification: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Aggregate 3D scene entities and video motion trajectories for Three.js visualization."""
+        entities: List[Dict[str, Any]] = []
+        trajectories: List[List[float]] = []
+        env_name = "Crime Scene Environment"
+
+        for img in image_analyses:
+            s3d = img.get("scene_3d")
+            if s3d:
+                env_name = s3d.get("scene_environment", env_name)
+                for ent in s3d.get("entities", []):
+                    entities.append({**ent, "source": img.get("filename", "image")})
+
+        for vid in video_analyses:
+            env_name = vid.get("dominant_scene", env_name)
+            for ev in vid.get("events", []):
+                # Derive approximate spatial point per video timestamp from first person/object bbox
+                dets = ev.get("detections", [])
+                if dets:
+                    x1, y1, x2, y2 = dets[0]["bbox"]
+                    wx = round((((x1 + x2) / 2.0) / 480.0 - 0.5) * 10.0, 2)
+                    wz = round(((y2 / 360.0) - 0.5) * 8.0, 2)
+                    trajectories.append([wx, 0.15, wz])
+
+        return {
+            "scene_environment": env_name,
+            "primary_classification": classification.get("primary_classification"),
+            "bounds": {"width": 12, "depth": 10, "height": 4},
+            "entities": entities,
+            "motion_trajectory": trajectories,
+        }
+
     def fuse_case(
         self,
         case_meta: Dict[str, Any],
@@ -289,6 +369,7 @@ class FusionService:
         timeline = self.build_unified_timeline(image_analyses, video_analyses, audio_analyses)
         classification = self.classify_crime(image_analyses, video_analyses, audio_analyses)
         hypotheses = self.generate_hypotheses(classification, timeline, image_analyses, video_analyses, audio_analyses)
+        scene_3d = self.build_3d_reconstruction(image_analyses, video_analyses, classification)
 
         executive_summary = (
             f"Case '{case_meta.get('title', case_meta.get('case_id'))}' analyzed across "
@@ -303,6 +384,7 @@ class FusionService:
             "classification": classification,
             "timeline": timeline,
             "hypotheses": hypotheses,
+            "scene_3d": scene_3d,
             "modality_counts": {
                 "images": len(image_analyses),
                 "videos": len(video_analyses),

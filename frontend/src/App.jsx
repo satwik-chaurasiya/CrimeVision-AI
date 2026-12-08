@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Shield, FileDown, Activity, Clock, Eye, Film, Volume2 } from "lucide-react";
+import { Shield, FileDown, Activity, Clock, Eye, Film, Volume2, Box } from "lucide-react";
 import { api } from "./api";
 import EvidenceUploadPanel from "./components/EvidenceUploadPanel";
 import AnalysisOverview from "./components/AnalysisOverview";
 import TimelinePanel from "./components/TimelinePanel";
 import VisualAudioPanel from "./components/VisualAudioPanel";
 import ForensicChatPanel from "./components/ForensicChatPanel";
+import Scene3DViewer from "./components/Scene3DViewer";
 
 export default function App() {
   const [cases, setCases] = useState([]);
@@ -208,6 +209,9 @@ export default function App() {
               <button className={`tab-btn ${activeTab === "audio" ? "active" : ""}`} onClick={() => setActiveTab("audio")}>
                 <Volume2 size={14} /> Audio & Witness
               </button>
+              <button className={`tab-btn ${activeTab === "scene3d" ? "active" : ""}`} onClick={() => setActiveTab("scene3d")}>
+                <Box size={14} /> 3D Reconstruction
+              </button>
             </div>
           </div>
 
@@ -216,6 +220,7 @@ export default function App() {
           {activeTab === "images" && <VisualAudioPanel bundle={bundle} mode="images" />}
           {activeTab === "video" && <VisualAudioPanel bundle={bundle} mode="video" />}
           {activeTab === "audio" && <VisualAudioPanel bundle={bundle} mode="audio" />}
+          {activeTab === "scene3d" && <Scene3DViewer scene3d={bundle?.fusion?.scene_3d} />}
         </section>
 
         <ForensicChatPanel

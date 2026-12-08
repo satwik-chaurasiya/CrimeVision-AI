@@ -1,0 +1,20 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libglib2.0-0 ffmpeg libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+ENV API_HOST=0.0.0.0
+ENV API_PORT=5000
+ENV CRIMEVISION_MODEL_MODE=auto
+
+EXPOSE 5000
+
+CMD ["python", "app.py"]
