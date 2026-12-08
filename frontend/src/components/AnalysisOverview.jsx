@@ -4,6 +4,7 @@ import { ShieldAlert, BrainCircuit, Layers } from "lucide-react";
 export default function AnalysisOverview({ bundle }) {
   const fusion = bundle?.fusion || {};
   const cls = fusion.classification || {};
+  const consistency = fusion.consistency || {};
   const distribution = cls.distribution || [];
   const hypotheses = fusion.hypotheses || [];
   const signals = cls.supporting_signals || {};
@@ -48,6 +49,13 @@ export default function AnalysisOverview({ bundle }) {
             {signals.visual_weapons_detected ?? 0}
           </div>
           <div className="muted">Audio mentions: {(signals.audio_weapon_mentions || []).length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Cross-Modal Consistency</div>
+          <div className="stat-value">{Math.round((consistency.overall_score ?? 0.5) * 100)}%</div>
+          <div className="muted">
+            {(consistency.matches || []).length} match(es) · {(consistency.conflicts || []).length} conflict(s)
+          </div>
         </div>
       </div>
 

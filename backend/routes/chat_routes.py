@@ -24,11 +24,12 @@ def post_chat_endpoint(case_id: str):
         return jsonify({"error": f"Case '{case_id}' not found"}), 404
 
     payload = request.get_json(silent=True) or {}
-    message = (payload.get("message") or "").strip()
+    message = (payload.get("message") or payload.get("question") or "").strip()
+    mode = (payload.get("mode") or "all").strip()
     if not message:
         return jsonify({"error": "Message text is required"}), 400
 
-    result = _chat_service.ask(case_id, message)
+    result = _chat_service.ask(case_id, message, mode=mode)
     return jsonify({"status": "ok", **result}), 200
 
 

@@ -38,7 +38,14 @@ export default function TimelinePanel({ timeline }) {
                   <span className="badge badge-modality">{ev.modality.toUpperCase()}</span>
                   <strong style={{ fontSize: "0.84rem" }}>{ev.event_title}</strong>
                 </div>
-                <span className={`badge badge-${ev.severity || "low"}`}>{ev.severity || "low"}</span>
+                <div style={{ display: "flex", gap: "0.3rem" }}>
+                  {ev.certainty && (
+                    <span className="badge badge-modality" style={{ fontSize: "0.68rem" }}>
+                      certainty: {ev.certainty}
+                    </span>
+                  )}
+                  <span className={`badge badge-${ev.severity || "low"}`}>{ev.severity || "low"}</span>
+                </div>
               </div>
               <div style={{ fontSize: "0.82rem", color: "#cbd5e1", whiteSpace: "pre-line" }}>{ev.details}</div>
               <div className="muted" style={{ fontSize: "0.73rem", marginTop: "0.25rem" }}>Source: {ev.source}</div>

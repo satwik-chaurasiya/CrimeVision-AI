@@ -161,6 +161,22 @@ class VideoService:
             crime_type = "Routine / Baseline Observation"
             crime_conf = 0.55
 
+        ai_visual_summary = (
+            f"Surveillance footage ({duration_sec}s, {dominant_scene}) captures up to {max_people} individual(s) "
+            f"and {max_weapons} weapon indicator(s) with peak motion intensity {peak_motion:.2f}. "
+            f"Sequence classification: {crime_type} ({crime_conf:.0%} confidence)."
+        )
+
+        second_by_second_timeline = [
+            {
+                "time": f"{int(ev['timestamp_sec']) // 60:02d}:{int(ev['timestamp_sec']) % 60:02d}",
+                "event": ev["description"],
+                "seconds": int(round(ev["timestamp_sec"])),
+                "action_label": ev["action_label"],
+            }
+            for ev in events
+        ]
+
         return {
             "evidence_id": evidence_id,
             "filename": Path(video_path).name,
@@ -172,9 +188,11 @@ class VideoService:
             "max_people_detected": max_people,
             "max_weapons_detected": max_weapons,
             "peak_motion_intensity": peak_motion,
+            "ai_visual_summary": ai_visual_summary,
             "crime_classification": {
                 "crime_type": crime_type,
                 "confidence": crime_conf,
             },
+            "timeline": second_by_second_timeline,
             "events": events,
         }

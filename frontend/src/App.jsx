@@ -125,12 +125,12 @@ export default function App() {
     }
   };
 
-  const handleSendChat = async (message) => {
+  const handleSendChat = async (message, mode = "all") => {
     if (!activeCaseId) return;
     setChatBusy(true);
     setError("");
     try {
-      const res = await api.sendChatMessage(activeCaseId, message);
+      const res = await api.sendChatMessage(activeCaseId, message, mode);
       setBundle((prev) => (prev ? { ...prev, chat_history: res.history } : prev));
     } catch (err) {
       setError(err.message);

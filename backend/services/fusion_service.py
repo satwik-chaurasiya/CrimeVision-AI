@@ -23,6 +23,85 @@ def _format_ts(seconds: float) -> str:
 class FusionService:
     """Combines image, video, and audio evidence into unified forensic intelligence."""
 
+    def _check_consistency(
+        self,
+        vision_results: List[Dict[str, Any]],
+        audio_results: List[Dict[str, Any]],
+        text_results: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Cross-check consistency across visual scenes, audio facts, and text entities."""
+        text_results = text_results or []
+        consistency: Dict[str, Any] = {"overall_score": 0.5, "matches": [], "conflicts": []}
+
+        vision_scenes = {
+            (v.get("scene_classification", {}).get("primary_scene", "") or v.get("dominant_scene", "")).lower()
+            for v in (vision_results or [])
+        }
+        audio_locs = {
+            str(loc).lower()
+            for res in (audio_results or [])
+            for loc in (res.get("facts", {}).get("locations", []) + res.get("facts", {}).get("where", []))
+            if loc and str(loc).lower() != "unknown"
+        }
+        text_locs = {
+            str(loc).lower()
+            for res in text_results
+            for loc in res.get("entities", {}).get("locations", [])
+            if loc
+        }
+
+        audio_text_matches = audio_locs.intersection(text_locs)
+        if audio_text_matches:
+            consistency["matches"].append({
+                "type": "location",
+                "values": sorted(audio_text_matches),
+                "sources": ["audio", "text"],
+            })
+
+        # Check visual scene vs audio location overlap
+        scene_tokens = {tok for s in vision_scenes for tok in s.replace("/", " ").split() if len(tok) > 3}
+        vis_aud_matches = scene_tokens.intersection(audio_locs)
+        if vis_aud_matches:
+            consistency["matches"].append({
+                "type": "scene_corroboration",
+                "values": sorted(vis_aud_matches),
+                "sources": ["vision", "audio"],
+            })
+
+        # Weapon corroboration check
+        vis_weapons = any(v.get("weapon_count", 0) > 0 or v.get("max_weapons_detected", 0) > 0 for v in (vision_results or []))
+        aud_weapons = any(a.get("forensic_entities", {}).get("weapon_mentions") for a in (audio_results or []))
+        if vis_weapons and aud_weapons:
+            consistency["matches"].append({
+                "type": "weapon_corroboration",
+                "values": ["weapon_detected_and_reported"],
+                "sources": ["vision", "audio"],
+            })
+        elif vis_weapons != aud_weapons and vision_results and audio_results:
+            consistency["conflicts"].append({
+                "type": "weapon_discrepancy",
+                "detail": "Weapon detected in one modality without explicit confirmation in the other.",
+            })
+
+        matches = len(consistency["matches"])
+        consistency["overall_score"] = round(min(1.0, 0.5 + 0.2 * matches - 0.1 * len(consistency["conflicts"])), 2) if (matches or consistency["conflicts"]) else 0.5
+        return consistency
+
+    def _add_uncertainty_markers(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Assign forensic certainty levels and temporal uncertainty markers to timeline events."""
+        for event in events:
+            confidence = float(event.get("confidence", 0.72 if event.get("modality") == "video" else 0.65))
+            if confidence >= 0.8:
+                event["certainty"] = "high"
+            elif confidence >= 0.6:
+                event["certainty"] = "medium"
+            else:
+                event["certainty"] = "low"
+
+            has_ts = event.get("has_timestamp", event.get("timestamp_sec") is not None)
+            event["temporal_uncertainty"] = "known" if has_ts else "unknown"
+        return events
+
     def build_unified_timeline(
         self,
         image_analyses: List[Dict[str, Any]],
@@ -100,7 +179,7 @@ class FusionService:
                 })
 
         events.sort(key=lambda e: (e["timestamp_sec"], 0 if e["modality"] == "video" else 1))
-        return events
+        return self._add_uncertainty_markers(events)
 
     def classify_crime(
         self,
@@ -370,6 +449,7 @@ class FusionService:
         classification = self.classify_crime(image_analyses, video_analyses, audio_analyses)
         hypotheses = self.generate_hypotheses(classification, timeline, image_analyses, video_analyses, audio_analyses)
         scene_3d = self.build_3d_reconstruction(image_analyses, video_analyses, classification)
+        consistency = self._check_consistency(image_analyses + video_analyses, audio_analyses, [])
 
         executive_summary = (
             f"Case '{case_meta.get('title', case_meta.get('case_id'))}' analyzed across "
@@ -382,6 +462,7 @@ class FusionService:
         return {
             "executive_summary": executive_summary,
             "classification": classification,
+            "consistency": consistency,
             "timeline": timeline,
             "hypotheses": hypotheses,
             "scene_3d": scene_3d,

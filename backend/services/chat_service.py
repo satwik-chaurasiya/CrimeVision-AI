@@ -3,13 +3,36 @@ Persistent AI-Powered Forensic Chat Service.
 Answers investigator queries grounded in the case's multimodal evidence,
 chronological timeline, crime classification, and prior conversation history.
 """
-from typing import Dict, Any, List, Tuple
+import re
+from typing import Dict, Any, List, Tuple, Optional
 
 from models.database import get_case_bundle, add_chat_message, get_chat_history
+from services.session_store import session_store
 from utils.groq_utils import get_groq_client, get_config
 from utils.logger import setup_logger
 
 logger = setup_logger("chat_service")
+
+
+def parse_time_from_question(question: str) -> Optional[float]:
+    """Parse MM:SS or N sec / Ns timestamp references from natural-language questions."""
+    m_clock = re.search(r"\b(\d{1,2}):(\d{2})\b", question)
+    if m_clock:
+        return float(int(m_clock.group(1)) * 60 + int(m_clock.group(2)))
+    m_sec = re.search(r"\b(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds)\b", question.lower())
+    if m_sec:
+        return float(m_sec.group(1))
+    return None
+
+
+def get_event_at_time(timeline: List[Dict[str, Any]], target_sec: float) -> Optional[Dict[str, Any]]:
+    """Find the closest timeline event within +/-1.5s of target_sec."""
+    if not timeline:
+        return None
+    closest = min(timeline, key=lambda ev: abs(float(ev.get("timestamp_sec", 0.0)) - target_sec))
+    if abs(float(closest.get("timestamp_sec", 0.0)) - target_sec) <= 1.5:
+        return closest
+    return None
 
 
 class ChatService:
@@ -121,15 +144,31 @@ class ChatService:
             "Ask about weapons, people, timeline events, witness transcripts, or crime classification.",
         )
 
-    def ask(self, case_id: str, user_message: str) -> Dict[str, Any]:
+    def ask(self, case_id: str, user_message: str, mode: str = "all") -> Dict[str, Any]:
         """Process an investigator's question, persist both turns, and return the response."""
         bundle = get_case_bundle(case_id)
         if not bundle:
             raise ValueError(f"Case '{case_id}' not found")
 
+        # Keep persistent JSON session store synchronized
+        session_store.create_session(bundle, session_id=case_id)
+
         add_chat_message(case_id, "user", user_message)
         context_text, citations = self._build_evidence_context(bundle)
         history = get_chat_history(case_id)
+
+        # Direct time-based lookup for timestamp queries (e.g., "What happened at 00:01?" or "at 2s?")
+        detected_sec = parse_time_from_question(user_message)
+        timeline = (bundle.get("fusion") or {}).get("timeline") or []
+        if detected_sec is not None and timeline:
+            ev = get_event_at_time(timeline, detected_sec)
+            if ev:
+                answer = (
+                    f"At {ev.get('timestamp_formatted')} ({ev.get('modality').upper()} - {ev.get('source')}): "
+                    f"{ev.get('event_title')}. {ev.get('details')}"
+                )
+                assistant_msg = add_chat_message(case_id, "assistant", answer, citations=[f"Timeline@{ev.get('timestamp_formatted')}"])
+                return {"reply": assistant_msg, "history": get_chat_history(case_id)}
 
         answer = None
         try:
@@ -137,9 +176,10 @@ class ChatService:
             config = get_config()
             if client is not None:
                 system_prompt = (
-                    "You are CrimeVision AI, a precise forensic intelligence assistant. "
-                    "Answer the investigator's question strictly using the provided multimodal case evidence. "
-                    "Cite specific filenames and timestamps when available.\n\n"
+                    "You are CrimeVision AI, a strictly grounded forensic intelligence assistant. "
+                    "Answer based ONLY on the provided multimodal case evidence. "
+                    "Rule: Do NOT hallucinate. If not found in the evidence, say 'Information not found in case evidence.' "
+                    f"Active query focus mode: {mode}.\n\n"
                     f"CASE EVIDENCE CONTEXT:\n{context_text}"
                 )
                 messages = [{"role": "system", "content": system_prompt}]
@@ -149,7 +189,7 @@ class ChatService:
                 completion = client.chat.completions.create(
                     model=config["groq_model"],
                     messages=messages,
-                    temperature=0.2,
+                    temperature=0.1,
                     max_tokens=450,
                 )
                 answer = completion.choices[0].message.content.strip()

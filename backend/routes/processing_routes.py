@@ -62,6 +62,7 @@ def process_image_endpoint():
 
 
 @processing_bp.route("/case/<case_id>", methods=["POST"])
+@processing_bp.route("/complete/<case_id>", methods=["POST"])
 def process_full_case_endpoint(case_id: str):
     """Run multimodal analysis across all uploaded case evidence and execute fusion."""
     case = get_case(case_id)

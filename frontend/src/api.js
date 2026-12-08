@@ -39,11 +39,11 @@ export const api = {
   getResults: (caseId) => requestJson(`/api/results/${caseId}`),
   getPdfReportUrl: (caseId) => `${API_BASE}/api/results/${caseId}/report/pdf`,
   resolveMediaUrl: (relUrl) => (relUrl ? `${API_BASE}${relUrl}` : ""),
-  sendChatMessage: (caseId, message) =>
+  sendChatMessage: (caseId, message, mode = "all") =>
     requestJson(`/api/chat/${caseId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, mode }),
     }),
   clearChat: (caseId) =>
     requestJson(`/api/chat/${caseId}`, { method: "DELETE" }),

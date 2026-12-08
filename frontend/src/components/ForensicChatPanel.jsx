@@ -3,18 +3,19 @@ import { MessageSquare, Send, RotateCcw } from "lucide-react";
 
 const SUGGESTED_PROMPTS = [
   "Were any weapons detected?",
-  "How many people were in the scene?",
+  "What happened at 00:01?",
   "Summarize the chronological timeline",
   "What did the witness statement report?",
 ];
 
 export default function ForensicChatPanel({ caseId, history, busy, onSendMessage, onClearChat }) {
   const [input, setInput] = useState("");
+  const [chatMode, setChatMode] = useState("all");
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!input.trim() || !caseId) return;
-    onSendMessage(input.trim());
+    onSendMessage(input.trim(), chatMode);
     setInput("");
   };
 
@@ -35,6 +36,21 @@ export default function ForensicChatPanel({ caseId, history, busy, onSendMessage
         <div className="muted">Select or create a case to query multimodal evidence in natural language.</div>
       ) : (
         <>
+          <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+            <span className="muted" style={{ fontSize: "0.73rem" }}>Focus:</span>
+            {["all", "video", "image", "audio"].map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`tab-btn ${chatMode === m ? "active" : ""}`}
+                style={{ fontSize: "0.7rem", padding: "0.2rem 0.5rem" }}
+                onClick={() => setChatMode(m)}
+              >
+                {m.toUpperCase()}
+              </button>
+            ))}
+          </div>
+
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
             {SUGGESTED_PROMPTS.map((p) => (
               <button
@@ -43,7 +59,7 @@ export default function ForensicChatPanel({ caseId, history, busy, onSendMessage
                 className="btn"
                 style={{ fontSize: "0.72rem", padding: "0.28rem 0.55rem" }}
                 disabled={busy}
-                onClick={() => onSendMessage(p)}
+                onClick={() => onSendMessage(p, chatMode)}
               >
                 {p}
               </button>

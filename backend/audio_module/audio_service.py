@@ -11,6 +11,11 @@ from typing import Dict, Any, List, Optional
 from utils.logger import setup_logger
 from utils.model_loader import load_whisper_model
 from utils.groq_utils import get_groq_client, get_config
+from audio_module.crime_analysis import (
+    extract_crime_intelligence,
+    generate_summary,
+    translate_transcript,
+)
 
 logger = setup_logger("audio_service")
 
@@ -271,6 +276,18 @@ class AudioService:
         entities = self.extract_forensic_entities(transcript_text)
         summary = self.summarize_transcript(transcript_text, entities)
         key_events = self.extract_key_events_timeline(segments, acoustic)
+        intelligence = extract_crime_intelligence(transcript_text)
+        one_line_summary = generate_summary(transcript_text)
+        translations = translate_transcript(transcript_text)
+
+        facts = {
+            "who": intelligence.get("who", ["Unknown"]),
+            "where": [intelligence.get("location", "Unknown")],
+            "when": [intelligence.get("time_reference", "Not specified")],
+            "actions": intelligence.get("actions_detected", []),
+            "locations": intelligence.get("locations", []),
+            "suspect_description": intelligence.get("suspect_description", ""),
+        }
 
         return {
             "evidence_id": evidence_id,
@@ -279,6 +296,9 @@ class AudioService:
             "duration_sec": duration,
             "sample_rate": sr,
             "transcript": transcript_text,
+            "translations": translations,
+            "one_line_summary": one_line_summary,
+            "facts": facts,
             "segments": segments,
             "timeline": key_events,
             "acoustic_profile": acoustic,
@@ -290,6 +310,19 @@ class AudioService:
         """Analyze a manually entered or imported witness transcript directly."""
         entities = self.extract_forensic_entities(transcript)
         summary = self.summarize_transcript(transcript, entities)
+        intelligence = extract_crime_intelligence(transcript)
+        one_line_summary = generate_summary(transcript)
+        translations = translate_transcript(transcript)
+
+        facts = {
+            "who": intelligence.get("who", [speaker]),
+            "where": [intelligence.get("location", "Unknown")],
+            "when": [intelligence.get("time_reference", "Not specified")],
+            "actions": intelligence.get("actions_detected", []),
+            "locations": intelligence.get("locations", []),
+            "suspect_description": intelligence.get("suspect_description", ""),
+        }
+
         lines = [ln.strip() for ln in re.split(r"(?<=[.!?])\s+", transcript.strip()) if ln.strip()]
         segments = []
         for idx, line in enumerate(lines):
@@ -312,6 +345,9 @@ class AudioService:
             "duration_sec": duration_sec or round(len(lines) * 4.0, 2),
             "sample_rate": 0,
             "transcript": transcript.strip(),
+            "translations": translations,
+            "one_line_summary": one_line_summary,
+            "facts": facts,
             "segments": segments,
             "timeline": key_events,
             "acoustic_profile": acoustic,
