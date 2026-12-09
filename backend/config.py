@@ -2,6 +2,7 @@
 Configuration module for CrimeVision AI - Intelligent Multimodal Forensic Analysis Platform.
 """
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -19,17 +20,48 @@ LOG_DIR = BASE_DIR / "logs"
 for _directory in (STORAGE_DIR, UPLOAD_DIR, TEMP_DIR, OUTPUT_DIR, REPORTS_DIR, LOG_DIR):
     _directory.mkdir(parents=True, exist_ok=True)
 
+_EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(32)
+
+
+def is_production_env() -> bool:
+    return bool(os.getenv("RENDER")) or os.getenv("FLASK_ENV", "").lower() == "production"
+
+
+def validate_production_env() -> None:
+    """Ensure strong secrets and safe configuration are set in production."""
+    if is_production_env():
+        if os.getenv("FLASK_DEBUG", "False").lower() in ("true", "1", "yes"):
+            raise RuntimeError("FLASK_DEBUG must be False in production.")
+        for var in ("FLASK_SECRET_KEY", "JWT_SECRET_KEY"):
+            val = os.getenv(var, "").strip()
+            if not val or val.startswith("change-me"):
+                raise RuntimeError(f"Production requires a strong {var} environment variable.")
+
+
+SECURITY_CONFIG = {
+    "flask_secret_key": os.getenv("FLASK_SECRET_KEY") or _EPHEMERAL_DEV_SECRET,
+    "jwt_secret_key": os.getenv("JWT_SECRET_KEY") or _EPHEMERAL_DEV_SECRET,
+    "jwt_exp_hours": int(os.getenv("JWT_EXP_HOURS", "24")),
+    "admin_api_key": os.getenv("ADMIN_API_KEY", "").strip(),
+    "cookie_secure": os.getenv("COOKIE_SECURE", "false").lower() in ("true", "1", "yes"),
+    "session_encryption_key": os.getenv("SESSION_ENCRYPTION_KEY", "").strip(),
+}
+
 API_CONFIG = {
     "host": os.getenv("API_HOST", "0.0.0.0"),
     "port": int(os.getenv("PORT", os.getenv("API_PORT", "5000"))),
-    "debug": os.getenv("FLASK_DEBUG", "False").lower() in ("true", "1", "yes"),
+    "debug": False if is_production_env() else os.getenv("FLASK_DEBUG", "False").lower() in ("true", "1", "yes"),
     "serve_frontend": os.getenv("SERVE_FRONTEND", "false").lower() in ("true", "1", "yes"),
     "frontend_dist_dir": os.getenv(
         "FRONTEND_DIST_DIR",
         str((BASE_DIR.parent / "frontend" / "dist").resolve()),
     ),
-    "max_content_length": 500 * 1024 * 1024,  # 500 MB
-    "cors_origins": os.getenv("CORS_ORIGINS", "*").split(","),
+    "max_content_length": int(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024,  # 50 MB default
+    "cors_origins": [
+        o.strip()
+        for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+        if o.strip()
+    ],
 }
 
 MODEL_CONFIG = {

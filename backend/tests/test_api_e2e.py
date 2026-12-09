@@ -26,9 +26,18 @@ from app import create_app
 
 @pytest.fixture
 def client():
+    import uuid
+    os.environ["RATELIMIT_ENABLED"] = "false"
     app = create_app()
     app.config["TESTING"] = True
     with app.test_client() as c:
+        email = f"e2e_{uuid.uuid4().hex[:8]}@crimevision.ai"
+        reg = c.post("/api/auth/register", json={
+            "name": "E2E Investigator",
+            "email": email,
+            "password": "StrongPassword!123",
+        })
+        assert reg.status_code == 201
         yield c
 
 
@@ -129,12 +138,12 @@ def test_full_multimodal_pipeline_chat_and_pdf(client, tmp_path):
         assert len(fusion["timeline"]) >= 3
         assert len(fusion["hypotheses"]) >= 2
 
-        # 4. Annotated media serving check
+        # 4. Annotated WebP media serving check
         ann_url = bundle["image_analyses"][0]["annotated_image_url"]
-        assert ann_url
+        assert ann_url and ann_url.endswith(".webp")
         media_res = client.get(ann_url)
         assert media_res.status_code == 200
-        assert len(media_res.data) > 500
+        assert len(media_res.data) > 200
 
         # 5. Persistent forensic chat check
         chat1 = client.post(f"/api/chat/{case_id}", json={"message": "Were any weapons detected or mentioned?"})
@@ -180,9 +189,68 @@ def test_render_spa_serving_mode(monkeypatch):
         r_root = spa_client.get("/")
         assert r_root.status_code == 200
         assert b"CrimeVision AI" in r_root.data
+        assert b'rel="canonical"' in r_root.data
+        assert b'name="description"' in r_root.data
+        assert b'property="og:image"' in r_root.data
+        assert b"application/ld+json" in r_root.data
+        assert b"<h1" in r_root.data
+
+        r_privacy = spa_client.get("/privacy")
+        assert r_privacy.status_code == 200
+        assert b"Privacy Policy" in r_privacy.data
+
+        # Custom 404 status (no soft-404)
+        r_404 = spa_client.get("/nonexistent-route-xyz")
+        assert r_404.status_code == 404
+        assert b"noindex" in r_404.data
+
+        # 301 Redirects
+        r_redir = spa_client.get("/privacy-policy")
+        assert r_redir.status_code == 301
+        assert r_redir.headers["Location"].endswith("/privacy")
+
+        # robots.txt & sitemap.xml
+        r_robots = spa_client.get("/robots.txt")
+        assert r_robots.status_code == 200
+        assert "text/plain" in r_robots.content_type
+        assert b"Sitemap:" in r_robots.data
+
+        r_map = spa_client.get("/sitemap.xml")
+        assert r_map.status_code == 200
+        assert "xml" in r_map.content_type
+        assert b"<urlset" in r_map.data
+
         r_api = spa_client.get("/api")
         assert r_api.status_code == 200
         assert "CrimeVision AI" in r_api.get_json()["service"]
         r_health = spa_client.get("/api/health")
         assert r_health.status_code == 200
         assert r_health.get_json()["status"] == "healthy"
+
+
+def test_contact_form_endpoint(client, monkeypatch):
+    from config import SECURITY_CONFIG
+    monkeypatch.setitem(SECURITY_CONFIG, "admin_api_key", "test-admin-secret-xyz")
+
+    bad = client.post("/api/contact", json={"name": "A", "email": "bad", "message": "short"})
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/contact",
+        json={
+            "name": "Forensic Tester",
+            "email": "tester@crimevision.ai",
+            "subject": "Pre-launch Audit",
+            "message": "Testing contact form submission and SQLite persistence.",
+        },
+    )
+    assert ok.status_code == 201
+    assert ok.get_json()["status"] == "received"
+
+    # Non-admin investigator cannot list PII contact submissions
+    forbidden = client.get("/api/contact")
+    assert forbidden.status_code == 403
+
+    listing = client.get("/api/contact", headers={"X-Admin-Token": "test-admin-secret-xyz"})
+    assert listing.status_code == 200
+    assert listing.get_json()["count"] >= 1

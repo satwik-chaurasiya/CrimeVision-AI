@@ -1,16 +1,35 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 
 async function requestJson(url, options = {}) {
-  const res = await fetch(`${API_BASE}${url}`, options);
+  const res = await fetch(`${API_BASE}${url}`, {
+    credentials: "include",
+    ...options,
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
+    const err = new Error(data.error || `Request failed with status ${res.status}`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
 
 export const api = {
   health: () => requestJson("/api/health"),
+  me: () => requestJson("/api/auth/me"),
+  login: (email, password) =>
+    requestJson("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (name, email, password) =>
+    requestJson("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password }),
+    }),
+  logout: () => requestJson("/api/auth/logout", { method: "POST" }),
   listCases: () => requestJson("/api/upload/cases"),
   createCase: (title, description) =>
     requestJson("/api/upload/cases", {
@@ -47,4 +66,10 @@ export const api = {
     }),
   clearChat: (caseId) =>
     requestJson(`/api/chat/${caseId}`, { method: "DELETE" }),
+  submitContact: (payload) =>
+    requestJson("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
 };

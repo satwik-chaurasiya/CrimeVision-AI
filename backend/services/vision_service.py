@@ -446,7 +446,10 @@ Return ONLY the refined two-line summary.
             cv2.putText(bgr, tag, (x1 + 4, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (15, 15, 15), 1, cv2.LINE_AA)
 
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(output_path, bgr)
+        if str(output_path).lower().endswith(".webp"):
+            cv2.imwrite(output_path, bgr, [cv2.IMWRITE_WEBP_QUALITY, 82])
+        else:
+            cv2.imwrite(output_path, bgr)
         return output_path
 
     def generate_image_hypotheses(
@@ -577,7 +580,7 @@ Return ONLY the refined two-line summary.
         if case_id:
             stem = Path(image_path).stem
             out_dir = OUTPUT_DIR / case_id / "annotated"
-            out_file = out_dir / f"{stem}_annotated.jpg"
+            out_file = out_dir / f"{stem}_annotated.webp"
             self.annotate_image(image_path, detection_res["detections"], str(out_file))
             annotated_rel_url = f"/api/results/{case_id}/media/annotated/{out_file.name}"
 

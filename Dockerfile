@@ -6,14 +6,15 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Python Flask + Gunicorn Production Server
+# Stage 2: Python Flask + Gunicorn Production Server (non-root)
 FROM python:3.11-slim
 
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 libsndfile1 ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 10001 -s /usr/sbin/nologin appuser
 
 COPY backend/requirements-render.txt ./requirements-render.txt
 RUN pip install --no-cache-dir -r requirements-render.txt
@@ -21,7 +22,14 @@ RUN pip install --no-cache-dir -r requirements-render.txt
 COPY backend/ ./
 COPY --from=frontend-builder /frontend/dist /app/frontend_dist
 
+RUN mkdir -p /app/storage /app/logs && chown -R appuser:appuser /app
+
+USER appuser
+
 ENV PYTHONUNBUFFERED=1
+ENV FLASK_ENV=production
+ENV FLASK_DEBUG=False
+ENV COOKIE_SECURE=true
 ENV CRIMEVISION_MODEL_MODE=lightweight
 ENV PRELOAD_MODELS=false
 ENV SERVE_FRONTEND=true

@@ -17,7 +17,29 @@ services:
         value: /app/frontend_dist
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "False"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: SESSION_ENCRYPTION_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://crimevision-ai.onrender.com
       - key: GROQ_MODEL
         value: llama-3.3-70b-versatile
       - key: GROQ_API_KEY
+        sync: false
+      - key: GA_MEASUREMENT_ID
+        sync: false
+      - key: GSC_VERIFICATION_TOKEN
+        sync: false
+      - key: PRIMARY_DOMAIN
         sync: false

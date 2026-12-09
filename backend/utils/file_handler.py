@@ -37,6 +37,45 @@ def get_case_directories(case_id: str) -> Tuple[Path, Path]:
     return case_upload, case_output
 
 
+def _verify_file_signature(dest_path: Path, media_type: str) -> None:
+    """Validate uploaded file contents match expected media headers (magic bytes / Pillow)."""
+    if dest_path.stat().st_size == 0:
+        raise ValueError("Uploaded file is empty")
+
+    if media_type == "image":
+        try:
+            from PIL import Image
+            with Image.open(dest_path) as im:
+                im.verify()
+        except Exception:
+            raise ValueError("File content is not a valid image")
+        return
+
+    with open(dest_path, "rb") as f:
+        header = f.read(32)
+
+    if media_type == "audio":
+        valid_audio = (
+            header.startswith(b"RIFF")
+            or header.startswith(b"ID3")
+            or header.startswith(b"\xff\xfb")
+            or header.startswith(b"\xff\xf3")
+            or header.startswith(b"fLaC")
+            or header.startswith(b"OggS")
+            or b"ftyp" in header[:16]
+        )
+        if not valid_audio:
+            raise ValueError("File signature does not match supported audio formats")
+    elif media_type == "video":
+        valid_video = (
+            b"ftyp" in header[:16]
+            or header.startswith(b"RIFF")
+            or header.startswith(b"\x1a\x45\xdf\xa3")  # MKV / WebM EBML
+        )
+        if not valid_video:
+            raise ValueError("File signature does not match supported video formats")
+
+
 def save_uploaded_file(file_storage: FileStorage, case_id: str) -> dict:
     """Validate and save an uploaded evidence file into the case directory."""
     if not file_storage or not file_storage.filename:
@@ -52,6 +91,12 @@ def save_uploaded_file(file_storage: FileStorage, case_id: str) -> dict:
     stored_name = f"{evidence_id}_{original_name}"
     dest_path = case_upload / stored_name
     file_storage.save(str(dest_path))
+
+    try:
+        _verify_file_signature(dest_path, media_type)
+    except ValueError:
+        dest_path.unlink(missing_ok=True)
+        raise
 
     size_bytes = dest_path.stat().st_size
     logger.info("Saved %s evidence '%s' (%d bytes) for case %s", media_type, stored_name, size_bytes, case_id)

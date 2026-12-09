@@ -6,7 +6,8 @@ import struct
 import math
 import numpy as np
 import cv2
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
+from pydantic import BaseModel, Field, ValidationError
 
 from models.database import (
     create_case,
@@ -17,6 +18,7 @@ from models.database import (
     list_evidence,
     save_audio_analysis,
 )
+from utils.auth import require_auth, require_case_owner, authorize_case_access
 from utils.file_handler import save_uploaded_file, get_case_directories
 from utils.logger import setup_logger
 from audio_module.audio_service import AudioService
@@ -26,25 +28,43 @@ upload_bp = Blueprint("upload", __name__, url_prefix="/api/upload")
 _audio_service = AudioService()
 
 
+class CreateCasePayload(BaseModel):
+    title: str = Field(default="Untitled Forensic Case", min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+
+
 @upload_bp.route("/cases", methods=["GET"])
+@require_auth
 def get_cases_endpoint():
-    """List all forensic investigation cases."""
-    return jsonify({"cases": list_cases()}), 200
+    """List forensic investigation cases owned by the authenticated user (or all for admin)."""
+    is_admin = g.current_user.get("role") == "admin"
+    return jsonify({"cases": list_cases(owner_id=g.current_user["sub"], include_all=is_admin)}), 200
 
 
 @upload_bp.route("/cases", methods=["POST"])
+@require_auth
 def create_case_endpoint():
-    """Create a new forensic investigation case."""
-    payload = request.get_json(silent=True) or {}
-    title = (payload.get("title") or "").strip() or "Untitled Forensic Case"
-    description = (payload.get("description") or "").strip()
-    case = create_case(title=title, description=description)
+    """Create a new forensic investigation case owned by the authenticated user."""
+    raw = request.get_json(silent=True) or {}
+    if not (raw.get("title") or "").strip():
+        raw = {**raw, "title": "Untitled Forensic Case"}
+    try:
+        data = CreateCasePayload.model_validate(raw)
+    except ValidationError as exc:
+        return jsonify({"error": "Invalid case payload", "details": exc.errors()}), 400
+
+    case = create_case(
+        title=data.title.strip(),
+        description=data.description.strip(),
+        owner_id=g.current_user["sub"],
+    )
     return jsonify({"status": "created", "case": case}), 201
 
 
 @upload_bp.route("/cases/<case_id>", methods=["DELETE"])
+@require_case_owner
 def delete_case_endpoint(case_id: str):
-    """Delete a case and its evidence metadata."""
+    """Delete a case and its evidence metadata (owner or admin only)."""
     deleted = delete_case(case_id)
     if not deleted:
         return jsonify({"error": f"Case '{case_id}' not found"}), 404
@@ -52,15 +72,19 @@ def delete_case_endpoint(case_id: str):
 
 
 @upload_bp.route("/evidence", methods=["POST"])
+@require_auth
 def upload_evidence_endpoint():
-    """Upload one or more multimodal evidence files (image, video, audio) to a case."""
+    """Upload one or more multimodal evidence files (image, video, audio) to an authorized case."""
     case_id = request.form.get("case_id")
     if not case_id:
-        title = request.form.get("title") or "Crime Scene Evidence Case"
-        case = create_case(title=title, description=request.form.get("description", ""))
+        title = (request.form.get("title") or "Crime Scene Evidence Case")[:200]
+        desc = (request.form.get("description") or "")[:2000]
+        case = create_case(title=title, description=desc, owner_id=g.current_user["sub"])
         case_id = case["case_id"]
-    elif not get_case(case_id):
-        return jsonify({"error": f"Case '{case_id}' not found"}), 404
+    else:
+        err = authorize_case_access(case_id, g.current_user)
+        if err is not None:
+            return err
 
     files = request.files.getlist("files") or request.files.getlist("file")
     if not files:
@@ -89,11 +113,13 @@ def upload_evidence_endpoint():
 
 
 @upload_bp.route("/demo", methods=["POST"])
+@require_auth
 def create_demo_case_endpoint():
-    """Generate a ready-to-analyze synthetic multimodal crime scene case (image, video, audio)."""
+    """Generate a ready-to-analyze synthetic multimodal crime scene case owned by caller."""
     case = create_case(
         title="Commercial Store Armed Incident (Demo)",
         description="Synthesized surveillance image, CCTV clip, and 911 witness statement for end-to-end multimodal reconstruction.",
+        owner_id=g.current_user["sub"],
     )
     case_id = case["case_id"]
     case_upload, _ = get_case_directories(case_id)

@@ -1,12 +1,14 @@
 """
-SQLAlchemy persistence layer for CrimeVision AI cases, evidence, analyses, and chat history.
+SQLAlchemy persistence layer for CrimeVision AI users, cases, evidence, analyses, chat, and contact inquiries.
 """
 import json
+import os
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 
-from sqlalchemy import create_engine, Column, String, Text, Integer, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, String, Text, Integer, DateTime, ForeignKey, text, inspect
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 
 from config import DATABASE_URL
@@ -23,10 +25,22 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    user_id = Column(String(64), primary_key=True)
+    email = Column(String(180), unique=True, nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    password_hash = Column(Text, nullable=False)
+    role = Column(String(32), default="investigator", nullable=False)
+    created_at = Column(DateTime, default=_utcnow)
+
+
 class CaseRecord(Base):
     __tablename__ = "cases"
 
     case_id = Column(String(64), primary_key=True)
+    owner_id = Column(String(64), nullable=False, default="", index=True)
     title = Column(String(255), nullable=False)
     description = Column(Text, default="")
     status = Column(String(50), default="created")
@@ -60,15 +74,91 @@ class ChatMessageRecord(Base):
     created_at = Column(DateTime, default=_utcnow)
 
 
+class ContactSubmissionRecord(Base):
+    __tablename__ = "contact_submissions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(120), nullable=False)
+    email = Column(String(180), nullable=False)
+    subject = Column(String(200), default="General Inquiry")
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_utcnow)
+
+
 def init_db() -> None:
-    """Create all database tables if they do not exist."""
+    """Create all database tables, run safe column migrations, and restrict SQLite file permissions."""
     Base.metadata.create_all(bind=engine)
-    logger.info("Database initialized at %s", DATABASE_URL)
+    inspector = inspect(engine)
+    if "cases" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("cases")}
+        if "owner_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN owner_id VARCHAR(64) NOT NULL DEFAULT ''"))
+
+    if DATABASE_URL.startswith("sqlite:///"):
+        db_file = Path(DATABASE_URL.replace("sqlite:///", "", 1))
+        if db_file.exists():
+            try:
+                os.chmod(db_file, 0o600)
+            except OSError:
+                pass
+    logger.info("Database initialized")
+
+
+def _user_to_dict(user: UserRecord, include_hash: bool = False) -> Dict[str, Any]:
+    data = {
+        "user_id": user.user_id,
+        "email": user.email,
+        "name": user.name,
+        "role": user.role,
+        "created_at": user.created_at.isoformat() if user.created_at else None,
+    }
+    if include_hash:
+        data["password_hash"] = user.password_hash
+    return data
+
+
+def create_user(email: str, name: str, password_hash: str, role: str = "investigator") -> Dict[str, Any]:
+    session = SessionFactory()
+    try:
+        uid = f"USR-{uuid.uuid4().hex[:10].upper()}"
+        rec = UserRecord(
+            user_id=uid,
+            email=email.strip().lower(),
+            name=name.strip(),
+            password_hash=password_hash,
+            role=role,
+        )
+        session.add(rec)
+        session.commit()
+        session.refresh(rec)
+        return _user_to_dict(rec)
+    finally:
+        session.close()
+
+
+def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
+    session = SessionFactory()
+    try:
+        row = session.query(UserRecord).filter_by(email=email.strip().lower()).first()
+        return _user_to_dict(row, include_hash=True) if row else None
+    finally:
+        session.close()
+
+
+def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
+    session = SessionFactory()
+    try:
+        row = session.query(UserRecord).filter_by(user_id=user_id).first()
+        return _user_to_dict(row) if row else None
+    finally:
+        session.close()
 
 
 def _case_to_dict(case: CaseRecord) -> Dict[str, Any]:
     return {
         "case_id": case.case_id,
+        "owner_id": case.owner_id,
         "title": case.title,
         "description": case.description or "",
         "status": case.status,
@@ -92,12 +182,12 @@ def _evidence_to_dict(ev: EvidenceRecord) -> Dict[str, Any]:
     }
 
 
-def create_case(title: str, description: str = "", case_id: Optional[str] = None) -> Dict[str, Any]:
-    """Create a new forensic investigation case."""
+def create_case(title: str, description: str = "", case_id: Optional[str] = None, owner_id: str = "") -> Dict[str, Any]:
+    """Create a new forensic investigation case bound to an owner."""
     session = SessionFactory()
     try:
         cid = case_id or f"CASE-{uuid.uuid4().hex[:8].upper()}"
-        record = CaseRecord(case_id=cid, title=title, description=description, status="created")
+        record = CaseRecord(case_id=cid, owner_id=owner_id, title=title, description=description, status="created")
         session.add(record)
         session.commit()
         session.refresh(record)
@@ -106,11 +196,14 @@ def create_case(title: str, description: str = "", case_id: Optional[str] = None
         session.close()
 
 
-def list_cases() -> List[Dict[str, Any]]:
-    """Return all cases ordered by most recently updated."""
+def list_cases(owner_id: Optional[str] = None, include_all: bool = False) -> List[Dict[str, Any]]:
+    """Return cases scoped to owner_id (or all cases if include_all=True for admins)."""
     session = SessionFactory()
     try:
-        rows = session.query(CaseRecord).order_by(CaseRecord.updated_at.desc()).all()
+        q = session.query(CaseRecord)
+        if not include_all and owner_id is not None:
+            q = q.filter_by(owner_id=owner_id)
+        rows = q.order_by(CaseRecord.updated_at.desc()).all()
         result = []
         for row in rows:
             d = _case_to_dict(row)
@@ -212,7 +305,6 @@ def _save_evidence_analysis(case_id: str, media_type: str, result: Dict[str, Any
         if ev:
             ev.analysis_json = json.dumps(result)
         else:
-            # Create synthetic evidence record for direct transcript / API submissions
             new_id = ev_id or uuid.uuid4().hex[:12]
             result["evidence_id"] = new_id
             ev = EvidenceRecord(
@@ -332,3 +424,42 @@ def get_case_bundle(case_id: str) -> Optional[Dict[str, Any]]:
         "fusion": case.get("fusion", {}),
         "chat_history": get_chat_history(case_id),
     }
+
+
+def save_contact_submission(name: str, email: str, subject: str, message: str) -> Dict[str, Any]:
+    """Persist a contact inquiry submission in SQLite."""
+    session = SessionFactory()
+    try:
+        rec = ContactSubmissionRecord(name=name, email=email, subject=subject, message=message)
+        session.add(rec)
+        session.commit()
+        session.refresh(rec)
+        return {
+            "id": rec.id,
+            "name": rec.name,
+            "email": rec.email,
+            "subject": rec.subject,
+            "message": rec.message,
+            "created_at": rec.created_at.isoformat() if rec.created_at else None,
+        }
+    finally:
+        session.close()
+
+
+def list_contact_submissions() -> List[Dict[str, Any]]:
+    session = SessionFactory()
+    try:
+        rows = session.query(ContactSubmissionRecord).order_by(ContactSubmissionRecord.id.desc()).limit(50).all()
+        return [
+            {
+                "id": r.id,
+                "name": r.name,
+                "email": r.email,
+                "subject": r.subject,
+                "message": r.message,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    finally:
+        session.close()

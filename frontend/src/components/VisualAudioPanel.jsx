@@ -28,7 +28,9 @@ export default function VisualAudioPanel({ bundle, mode }) {
               <img
                 className="media-preview"
                 src={api.resolveMediaUrl(img.annotated_image_url)}
-                alt={img.filename}
+                alt={`Annotated ${img.scene_classification?.primary_scene || "crime scene"} evidence (${img.people_count} people, ${img.weapon_count} weapons detected)`}
+                loading="lazy"
+                decoding="async"
                 style={{ marginBottom: "0.6rem" }}
               />
             )}
@@ -110,7 +112,9 @@ export default function VisualAudioPanel({ bundle, mode }) {
                   {ev.keyframe_url && (
                     <img
                       src={api.resolveMediaUrl(ev.keyframe_url)}
-                      alt={ev.action_label}
+                      alt={`Video frame at ${ev.timestamp_formatted}: ${ev.action_label} (${ev.people_count} people, ${ev.weapon_count} weapons)`}
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: "100%", height: "110px", objectFit: "cover", borderRadius: "6px", marginBottom: "0.4rem" }}
                     />
                   )}

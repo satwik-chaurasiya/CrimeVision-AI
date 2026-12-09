@@ -106,7 +106,7 @@ class VideoService:
 
                 action_label = self._classify_motion_action(motion_score, people_count, weapon_count)
 
-                annotated_filename = f"{stem}_f{frame_idx:05d}.jpg"
+                annotated_filename = f"{stem}_f{frame_idx:05d}.webp"
                 annotated_path = keyframe_out_dir / annotated_filename
                 self.vision_service.annotate_image(str(raw_frame_path), det["detections"], str(annotated_path))
 
