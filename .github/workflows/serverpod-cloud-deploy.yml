@@ -5,9 +5,9 @@ name: Deploy to Serverpod Cloud
 #   1. In mobile_serverpod/crimevision/crimevision_server, run `serverpod cloud launch`
 #      and commit the generated scloud.yaml.
 #   2. Run `serverpod cloud auth create-token` and add it as GitHub secret SERVERPOD_CLOUD_TOKEN.
-#   3. Set secrets in Serverpod Cloud:
+#   3. Set secrets in Serverpod Cloud (omit angle brackets in PowerShell):
 #      serverpod cloud secret create pythonWorkerUrl https://crimevision-ai-5j85.onrender.com
-#      serverpod cloud secret create pythonWorkerToken <YOUR_INTERNAL_SERVICE_TOKEN>
+#      serverpod cloud secret create pythonWorkerToken YOUR_INTERNAL_SERVICE_TOKEN
 #   4. Push to deploy branch: `git push origin main:deploy`
 
 on:
@@ -36,8 +36,8 @@ jobs:
           flutter-version: '3.44.4'
 
       - name: Install dependencies
-        working-directory: mobile_serverpod/crimevision
-        run: flutter pub get
+        working-directory: mobile_serverpod/crimevision/crimevision_server
+        run: dart pub get
 
       - name: Install Serverpod CLI
         run: |

@@ -6,8 +6,6 @@ description: Starting point for a Serverpod server.
 environment:
   sdk: '^3.12.2'
 
-resolution: workspace
-
 dependencies:
   http: ^1.7.0
   path: ^1.9.0

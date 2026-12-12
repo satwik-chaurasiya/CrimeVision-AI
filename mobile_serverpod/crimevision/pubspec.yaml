@@ -6,6 +6,5 @@ environment:
 
 workspace:
   - crimevision_client
-  - crimevision_server
   - crimevision_flutter
 
