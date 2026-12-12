@@ -35,8 +35,13 @@ config/test.yaml
 # Opting out of ignoring generated files.
 !lib/src/generated/**
 
-# Opting out of ignoring web files.
-!web/**
+# Opting out of ignoring static/template/page web files, while keeping
+# Flutter web build output (web/app) ignored (avoids Windows/OneDrive reparse
+# loop on generated web/app when deploying the mobile backend).
+!web/pages/**
+!web/static/**
+!web/templates/**
+web/app/
 
 # Opting out of ignoring the .scloud directory.
 !.scloud/**
