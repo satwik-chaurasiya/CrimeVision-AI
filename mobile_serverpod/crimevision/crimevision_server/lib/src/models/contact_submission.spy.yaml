@@ -1,0 +1,9 @@
+### Contact or support inquiry submitted from the application.
+class: ContactSubmission
+table: contact_submissions
+fields:
+  name: String
+  email: String
+  subject: String
+  message: String
+  createdAt: DateTime

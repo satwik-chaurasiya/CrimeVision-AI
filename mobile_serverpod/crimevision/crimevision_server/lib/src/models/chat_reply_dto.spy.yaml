@@ -1,0 +1,5 @@
+### Response from forensic AI chat including the new assistant reply and updated history.
+class: ChatReplyDto
+fields:
+  reply: ChatMessage
+  history: List<ChatMessage>

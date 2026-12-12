@@ -1,0 +1,21 @@
+### Multimodal fusion intelligence summary, classification, timeline, hypotheses, and 3D scene.
+class: FusionResultDto
+fields:
+  executiveSummary: String
+  primaryClassification: String
+  confidence: double
+  severity: String
+  maxSubjectsInScene: int
+  visualWeaponsDetected: int
+  audioWeaponMentions: List<String>
+  peakVideoMotion: double
+  consistencyScore: double
+  consistencyMatchCount: int
+  consistencyConflictCount: int
+  distribution: List<ClassificationProbabilityDto>
+  timeline: List<TimelineEventDto>
+  hypotheses: List<HypothesisDto>
+  scene3d: Scene3dDto
+  imageCount: int
+  videoCount: int
+  audioCount: int

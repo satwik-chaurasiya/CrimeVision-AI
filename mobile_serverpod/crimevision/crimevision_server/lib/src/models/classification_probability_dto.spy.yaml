@@ -1,0 +1,5 @@
+### Single crime classification probability entry.
+class: ClassificationProbabilityDto
+fields:
+  category: String
+  probability: double

@@ -1,0 +1,5 @@
+### Case record paired with its current evidence count for dashboard lists.
+class: CaseSummaryDto
+fields:
+  caseRecord: CaseRecord
+  evidenceCount: int

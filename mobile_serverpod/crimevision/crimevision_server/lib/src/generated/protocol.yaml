@@ -1,0 +1,34 @@
+emailIdp:
+  - login:
+  - startRegistration:
+  - verifyRegistrationCode:
+  - finishRegistration:
+  - startPasswordReset:
+  - verifyPasswordResetCode:
+  - finishPasswordReset:
+  - hasAccount:
+jwtRefresh:
+  - refreshAccessToken:
+analysis:
+  - processCase:
+  - watchCaseAnalysis:
+cases:
+  - listCases:
+  - createCase:
+  - deleteCase:
+  - getCaseBundle:
+  - createDemoCase:
+chat:
+  - getHistory:
+  - sendMessage:
+  - clearHistory:
+contact:
+  - submitContact:
+evidence:
+  - uploadEvidence:
+  - listEvidence:
+  - fetchMediaBytes:
+report:
+  - generatePdfReport:
+greeting:
+  - hello:

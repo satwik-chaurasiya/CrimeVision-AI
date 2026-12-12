@@ -1,4 +1,11 @@
+databases:
+  - name: crimevision-db
+    databaseName: crimevision
+    user: crimevision
+    plan: basic-256mb
+
 services:
+  # 1. Python AI & Forensics Worker (also serves existing React web dashboard)
   - type: web
     name: crimevision-ai
     runtime: docker
@@ -31,6 +38,8 @@ services:
         generateValue: true
       - key: SESSION_ENCRYPTION_KEY
         generateValue: true
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
       - key: CORS_ORIGINS
         value: https://crimevision-ai.onrender.com
       - key: GROQ_MODEL
@@ -42,4 +51,56 @@ services:
       - key: GSC_VERIFICATION_TOKEN
         sync: false
       - key: PRIMARY_DOMAIN
+        sync: false
+
+  # 2. Serverpod 4.2.0 Mobile API Backend (for Flutter iOS & Android)
+  - type: web
+    name: crimevision-serverpod
+    runtime: docker
+    dockerfilePath: ./mobile_serverpod/crimevision/crimevision_server/Dockerfile
+    dockerContext: ./mobile_serverpod/crimevision
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: SERVERPOD_DATABASE_HOST
+        fromDatabase:
+          name: crimevision-db
+          property: host
+      - key: SERVERPOD_DATABASE_PORT
+        fromDatabase:
+          name: crimevision-db
+          property: port
+      - key: SERVERPOD_DATABASE_NAME
+        fromDatabase:
+          name: crimevision-db
+          property: database
+      - key: SERVERPOD_DATABASE_USER
+        fromDatabase:
+          name: crimevision-db
+          property: user
+      - key: SERVERPOD_DATABASE_PASSWORD
+        fromDatabase:
+          name: crimevision-db
+          property: password
+      - key: SERVERPOD_DATABASE_REQUIRE_SSL
+        value: "true"
+      - key: SERVERPOD_API_SERVER_PUBLIC_PORT
+        value: "443"
+      - key: SERVERPOD_API_SERVER_PUBLIC_SCHEME
+        value: https
+      - key: SERVERPOD_API_SERVER_PUBLIC_HOST
+        sync: false
+      - key: SERVERPOD_MAX_REQUEST_SIZE
+        value: "52428800"
+      - key: SERVERPOD_SERVICE_SECRET
+        generateValue: true
+      - key: SERVERPOD_PASSWORD_emailSecretHashPepper
+        generateValue: true
+      - key: SERVERPOD_PASSWORD_jwtHmacSha512PrivateKey
+        generateValue: true
+      - key: SERVERPOD_PASSWORD_jwtRefreshTokenHashPepper
+        generateValue: true
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: PYTHON_WORKER_URL
         sync: false

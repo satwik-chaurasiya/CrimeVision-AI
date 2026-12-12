@@ -12,6 +12,7 @@ ENV/
 # Environment & Secrets
 .env
 .env.local
+.env.cloud
 
 # Storage & Runtime Artifacts
 backend/storage/

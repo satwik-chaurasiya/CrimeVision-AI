@@ -1,0 +1,19 @@
+### Uploaded multimodal evidence item (image, video, audio) and its analysis JSON.
+class: EvidenceItem
+table: evidence_items
+fields:
+  evidenceUid: String
+  caseUid: String
+  originalFilename: String
+  storedFilename: String
+  mediaType: String
+  storagePath: String
+  sizeBytes: int
+  analysisJson: String
+  createdAt: DateTime
+indexes:
+  evidence_uid_idx:
+    fields: evidenceUid
+    unique: true
+  evidence_case_uid_idx:
+    fields: caseUid

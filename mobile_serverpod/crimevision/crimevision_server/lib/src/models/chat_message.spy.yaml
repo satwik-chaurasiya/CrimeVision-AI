@@ -1,0 +1,12 @@
+### Persistent forensic chat turn tied to a specific case.
+class: ChatMessage
+table: chat_messages
+fields:
+  caseUid: String
+  role: String
+  content: String
+  citations: List<String>
+  createdAt: DateTime
+indexes:
+  chat_case_uid_idx:
+    fields: caseUid

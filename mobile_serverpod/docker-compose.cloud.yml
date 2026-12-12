@@ -1,0 +1,78 @@
+# Always-on 24/7 Cloud Stack (VPS / Railway / Coolify / Docker host)
+# Usage:
+#   cp .env.cloud.example .env.cloud
+#   # Fill in strong secrets and DOMAIN in .env.cloud
+#   docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crimevision
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - crimevision_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crimevision"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  python-worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      FLASK_ENV: production
+      FLASK_DEBUG: "False"
+      COOKIE_SECURE: "true"
+      CRIMEVISION_MODEL_MODE: ${CRIMEVISION_MODEL_MODE:-lightweight}
+      PRELOAD_MODELS: "false"
+      SERVE_FRONTEND: "true"
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://localhost}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      PORT: "10000"
+    volumes:
+      - crimevision_worker_storage:/app/storage
+
+  serverpod:
+    build:
+      context: ./crimevision
+      dockerfile: crimevision_server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      python-worker:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      SERVERPOD_DATABASE_HOST: postgres
+      SERVERPOD_DATABASE_PORT: "5432"
+      SERVERPOD_DATABASE_NAME: crimevision
+      SERVERPOD_DATABASE_USER: postgres
+      SERVERPOD_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      SERVERPOD_DATABASE_REQUIRE_SSL: "false"
+      SERVERPOD_API_SERVER_PUBLIC_HOST: ${SERVERPOD_PUBLIC_HOST}
+      SERVERPOD_API_SERVER_PUBLIC_PORT: ${SERVERPOD_PUBLIC_PORT:-443}
+      SERVERPOD_API_SERVER_PUBLIC_SCHEME: ${SERVERPOD_PUBLIC_SCHEME:-https}
+      SERVERPOD_MAX_REQUEST_SIZE: "52428800"
+      SERVERPOD_SERVICE_SECRET: ${SERVERPOD_SERVICE_SECRET}
+      SERVERPOD_PASSWORD_emailSecretHashPepper: ${SERVERPOD_EMAIL_PEPPER}
+      SERVERPOD_PASSWORD_jwtHmacSha512PrivateKey: ${SERVERPOD_JWT_KEY}
+      SERVERPOD_PASSWORD_jwtRefreshTokenHashPepper: ${SERVERPOD_REFRESH_PEPPER}
+      PYTHON_WORKER_URL: http://python-worker:10000
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+
+volumes:
+  crimevision_pgdata:
+  crimevision_worker_storage:

@@ -1,0 +1,14 @@
+### Chronological multimodal timeline event.
+class: TimelineEventDto
+fields:
+  timestampSec: double
+  timestampFormatted: String
+  modality: String
+  source: String
+  eventTitle: String
+  details: String
+  peopleCount: int
+  weapons: List<String>
+  severity: String
+  certainty: String
+  confidence: double

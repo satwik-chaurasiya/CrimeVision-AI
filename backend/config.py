@@ -43,6 +43,10 @@ SECURITY_CONFIG = {
     "jwt_secret_key": os.getenv("JWT_SECRET_KEY") or _EPHEMERAL_DEV_SECRET,
     "jwt_exp_hours": int(os.getenv("JWT_EXP_HOURS", "24")),
     "admin_api_key": os.getenv("ADMIN_API_KEY", "").strip(),
+    "internal_service_token": os.getenv(
+        "INTERNAL_SERVICE_TOKEN",
+        "" if is_production_env() else "dev-crimevision-internal-token",
+    ).strip(),
     "cookie_secure": os.getenv("COOKIE_SECURE", "false").lower() in ("true", "1", "yes"),
     "session_encryption_key": os.getenv("SESSION_ENCRYPTION_KEY", "").strip(),
 }

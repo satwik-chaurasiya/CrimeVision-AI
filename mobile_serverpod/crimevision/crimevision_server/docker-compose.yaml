@@ -1,0 +1,44 @@
+services:
+  # Development services
+  postgres:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "8090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: crimevision
+      POSTGRES_PASSWORD: "Y_7DQMwpoDXu_ZlarjkVaSLJpW3D_bhB"
+    volumes:
+      - crimevision_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:6.2.6
+    ports:
+      - "8091:6379"
+    command: redis-server --requirepass "a7DHfzp-bQX0Uk4g3B4X-Ip77ZN3P_nD"
+    environment:
+      - REDIS_REPLICATION_MODE=master
+
+  # Test services
+  postgres_test:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "9090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: crimevision_test
+      POSTGRES_PASSWORD: "fii2xvAh8tUWBdUqGwZgn1Rrnh9ISgUe"
+    volumes:
+      - crimevision_test_data:/var/lib/postgresql/data
+
+  redis_test:
+    image: redis:6.2.6
+    ports:
+      - "9091:6379"
+    command: redis-server --requirepass "6s4F9Z2UAa_RC4SRm6JgLxxMsD9dhNc0"
+    environment:
+      - REDIS_REPLICATION_MODE=master
+
+volumes:
+  crimevision_data:
+  crimevision_test_data:

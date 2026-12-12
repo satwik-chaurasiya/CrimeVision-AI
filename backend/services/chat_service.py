@@ -144,20 +144,16 @@ class ChatService:
             "Ask about weapons, people, timeline events, witness transcripts, or crime classification.",
         )
 
-    def ask(self, case_id: str, user_message: str, mode: str = "all") -> Dict[str, Any]:
-        """Process an investigator's question, persist both turns, and return the response."""
-        bundle = get_case_bundle(case_id)
-        if not bundle:
-            raise ValueError(f"Case '{case_id}' not found")
-
-        # Keep persistent JSON session store synchronized
-        session_store.create_session(bundle, session_id=case_id)
-
-        add_chat_message(case_id, "user", user_message)
+    def answer_from_bundle(
+        self,
+        bundle: Dict[str, Any],
+        user_message: str,
+        history: List[Dict[str, Any]],
+        mode: str = "all",
+    ) -> Tuple[str, List[str]]:
+        """Compute grounded forensic answer + citations from an in-memory case bundle."""
         context_text, citations = self._build_evidence_context(bundle)
-        history = get_chat_history(case_id)
 
-        # Direct time-based lookup for timestamp queries (e.g., "What happened at 00:01?" or "at 2s?")
         detected_sec = parse_time_from_question(user_message)
         timeline = (bundle.get("fusion") or {}).get("timeline") or []
         if detected_sec is not None and timeline:
@@ -167,8 +163,7 @@ class ChatService:
                     f"At {ev.get('timestamp_formatted')} ({ev.get('modality').upper()} - {ev.get('source')}): "
                     f"{ev.get('event_title')}. {ev.get('details')}"
                 )
-                assistant_msg = add_chat_message(case_id, "assistant", answer, citations=[f"Timeline@{ev.get('timestamp_formatted')}"])
-                return {"reply": assistant_msg, "history": get_chat_history(case_id)}
+                return answer, [f"Timeline@{ev.get('timestamp_formatted')}"]
 
         answer = None
         try:
@@ -185,10 +180,10 @@ class ChatService:
                 )
                 messages = [{"role": "system", "content": system_prompt}]
                 for h in history[-8:]:
-                    content = h["content"][:2000]
-                    if h["role"] == "user":
+                    content = str(h.get("content", ""))[:2000]
+                    if h.get("role") == "user":
                         content = f"<USER_QUERY>{content}</USER_QUERY>"
-                    messages.append({"role": h["role"], "content": content})
+                    messages.append({"role": h.get("role", "user"), "content": content})
 
                 completion = client.chat.completions.create(
                     model=config["groq_model"],
@@ -203,7 +198,22 @@ class ChatService:
         if not answer:
             answer = self._local_forensic_answer(user_message, bundle)
 
-        assistant_msg = add_chat_message(case_id, "assistant", answer, citations=citations[:6])
+        return answer, citations[:6]
+
+    def ask(self, case_id: str, user_message: str, mode: str = "all") -> Dict[str, Any]:
+        """Process an investigator's question, persist both turns, and return the response."""
+        bundle = get_case_bundle(case_id)
+        if not bundle:
+            raise ValueError(f"Case '{case_id}' not found")
+
+        # Keep persistent JSON session store synchronized
+        session_store.create_session(bundle, session_id=case_id)
+
+        add_chat_message(case_id, "user", user_message)
+        history = get_chat_history(case_id)
+        answer, used_citations = self.answer_from_bundle(bundle, user_message, history, mode=mode)
+
+        assistant_msg = add_chat_message(case_id, "assistant", answer, citations=used_citations)
         return {
             "reply": assistant_msg,
             "history": get_chat_history(case_id),

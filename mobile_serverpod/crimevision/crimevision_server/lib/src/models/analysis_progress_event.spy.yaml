@@ -1,0 +1,8 @@
+### Real-time stage progress event streamed during multimodal analysis.
+class: AnalysisProgressEvent
+fields:
+  caseUid: String
+  stage: String
+  progress: double
+  message: String
+  timestamp: DateTime

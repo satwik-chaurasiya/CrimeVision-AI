@@ -25,6 +25,7 @@ from video_module.api import video_analysis_bp
 from routes.chat_routes import chat_bp
 from routes.contact_routes import contact_bp
 from routes.auth_routes import auth_bp
+from routes.internal_routes import internal_bp
 from utils.logger import setup_logger, app_logger
 from utils.model_loader import preload_models
 
@@ -226,6 +227,7 @@ def create_app() -> Flask:
     limiter.limit(os.getenv("RATE_LIMIT_CONTACT", "10 per minute"))(contact_bp)
     limiter.limit(os.getenv("RATE_LIMIT_PROCESS", "20 per minute"))(processing_bp)
     limiter.limit(os.getenv("RATE_LIMIT_CHAT", "40 per minute"))(chat_bp)
+    limiter.limit(os.getenv("RATE_LIMIT_INTERNAL", "600 per minute"))(internal_bp)
 
     init_db()
 
@@ -237,6 +239,7 @@ def create_app() -> Flask:
     app.register_blueprint(video_analysis_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(contact_bp)
+    app.register_blueprint(internal_bp)
 
     if MODEL_CONFIG.get("preload"):
         preload_models()

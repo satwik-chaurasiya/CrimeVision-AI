@@ -1,0 +1,7 @@
+### Plausible forensic reconstruction hypothesis.
+class: HypothesisDto
+fields:
+  title: String
+  likelihood: String
+  narrative: String
+  supportingEvidence: List<String>

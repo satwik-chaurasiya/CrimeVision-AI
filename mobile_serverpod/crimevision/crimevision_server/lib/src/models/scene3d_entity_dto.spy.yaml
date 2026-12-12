@@ -1,0 +1,14 @@
+### 3D spatial entity detected in scene reconstruction.
+class: Scene3dEntityDto
+fields:
+  id: String
+  label: String
+  category: String
+  x: double
+  y: double
+  z: double
+  width: double
+  height: double
+  depth: double
+  confidence: double
+  source: String

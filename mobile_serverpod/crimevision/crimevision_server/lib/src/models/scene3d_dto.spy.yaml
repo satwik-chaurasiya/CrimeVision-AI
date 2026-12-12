@@ -1,0 +1,10 @@
+### Aggregated 3D crime scene spatial layout and trajectory.
+class: Scene3dDto
+fields:
+  sceneEnvironment: String
+  primaryClassification: String
+  boundsWidth: double
+  boundsDepth: double
+  boundsHeight: double
+  entities: List<Scene3dEntityDto>
+  motionTrajectory: List<Scene3dPointDto>

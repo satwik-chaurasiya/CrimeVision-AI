@@ -1,0 +1,6 @@
+### 3D coordinate point for suspect motion trajectory.
+class: Scene3dPointDto
+fields:
+  x: double
+  y: double
+  z: double

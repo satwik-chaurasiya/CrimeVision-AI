@@ -1,0 +1,18 @@
+### Persistent forensic investigation case owned by an authenticated user.
+class: CaseRecord
+table: cases
+fields:
+  caseUid: String
+  ownerId: String
+  title: String
+  description: String
+  status: String
+  fusionJson: String
+  createdAt: DateTime
+  updatedAt: DateTime
+indexes:
+  case_uid_idx:
+    fields: caseUid
+    unique: true
+  case_owner_idx:
+    fields: ownerId

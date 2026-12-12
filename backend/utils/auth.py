@@ -121,3 +121,17 @@ def require_case_owner(fn):
             return err
         return fn(case_id, *args, **kwargs)
     return wrapper
+
+
+def require_internal_service(fn):
+    """Authenticate internal Serverpod-to-Python worker calls via X-Service-Token."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        expected = SECURITY_CONFIG.get("internal_service_token", "")
+        if not expected:
+            return jsonify({"error": "Internal service token is not configured"}), 503
+        provided = request.headers.get("X-Service-Token", "").strip()
+        if not provided or not hmac.compare_digest(provided, expected):
+            return jsonify({"error": "Unauthorized internal service call"}), 401
+        return fn(*args, **kwargs)
+    return wrapper

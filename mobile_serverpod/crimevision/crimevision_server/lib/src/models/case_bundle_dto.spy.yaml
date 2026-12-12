@@ -1,0 +1,7 @@
+### Complete case intelligence bundle returned to the mobile application.
+class: CaseBundleDto
+fields:
+  caseRecord: CaseRecord
+  evidence: List<EvidenceItem>
+  chatHistory: List<ChatMessage>
+  fusion: FusionResultDto?
