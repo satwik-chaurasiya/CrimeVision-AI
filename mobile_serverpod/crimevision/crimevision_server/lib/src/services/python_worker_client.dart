@@ -28,10 +28,16 @@ class PythonWorkerClient {
     if (overrideFactory != null) {
       return overrideFactory!(session);
     }
+    final isProd = session.serverpod.runMode == ServerpodRunMode.production;
+    final url = Platform.environment['PYTHON_WORKER_URL'] ??
+        session.passwords['pythonWorkerUrl'] ??
+        (isProd
+            ? 'https://crimevision-ai-5j85.onrender.com'
+            : 'http://127.0.0.1:5000');
     final token = Platform.environment['INTERNAL_SERVICE_TOKEN'] ??
         session.passwords['pythonWorkerToken'] ??
-        'dev-crimevision-internal-token';
-    return PythonWorkerClient(serviceToken: token);
+        (isProd ? '' : 'dev-crimevision-internal-token');
+    return PythonWorkerClient(baseUrl: url, serviceToken: token);
   }
 
   Map<String, String> _headers({bool jsonContent = false}) {

@@ -35,7 +35,27 @@ flutter run
 
 ## Always-On 24/7 Cloud Deployment
 
-### Option A: Render Blueprint (`../render.yaml`)
+### Option A: Serverpod Cloud (Recommended for Serverpod Backend)
+1. Open PowerShell in `mobile_serverpod\crimevision\crimevision_server` and sign in / initialize Serverpod Cloud:
+   ```powershell
+   cd mobile_serverpod\crimevision\crimevision_server
+   serverpod cloud login
+   serverpod cloud launch
+   ```
+   *(Commit the generated `scloud.yaml` if using GitHub Actions via `../.github/workflows/serverpod-cloud-deploy.yml`.)*
+2. Configure the Python AI worker secrets in Serverpod Cloud (matching `INTERNAL_SERVICE_TOKEN` on your Python worker, e.g. `https://crimevision-ai-5j85.onrender.com`):
+   ```powershell
+   serverpod cloud secret create pythonWorkerUrl https://crimevision-ai-5j85.onrender.com
+   serverpod cloud secret create pythonWorkerToken <YOUR_INTERNAL_SERVICE_TOKEN>
+   serverpod cloud deploy
+   ```
+3. Build your APK with the Serverpod Cloud URL printed by `serverpod cloud launch` / `serverpod cloud deploy`:
+   ```powershell
+   cd ..\..\..
+   .\mobile_serverpod\build_apk.ps1 -ServerUrl "https://<your-project>.serverpod.space"
+   ```
+
+### Option B: Render Blueprint (`../render.yaml`)
 1. Push the repository to GitHub.
 2. In the **Render Dashboard**, click **New + -> Blueprint** and select this repository (`render.yaml` provisions `crimevision-db` PostgreSQL, `crimevision-ai` Python worker, and `crimevision-serverpod` Serverpod backend).
 3. When prompted (or in **Environment** for both services):
@@ -44,7 +64,7 @@ flutter run
    - Set `SERVERPOD_API_SERVER_PUBLIC_HOST` on `crimevision-serverpod` to your Serverpod hostname (e.g., `crimevision-serverpod.onrender.com`).
    - *(Note: Render's `free` plan sleeps after 15 minutes of inactivity; upgrade both web services to Starter or higher for 24/7 zero-sleep uptime.)*
 
-### Option B: Any Linux VPS / Docker Host (`docker-compose.cloud.yml`)
+### Option C: Any Linux VPS / Docker Host (`docker-compose.cloud.yml`)
 ```bash
 cd mobile_serverpod
 cp .env.cloud.example .env.cloud
