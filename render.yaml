@@ -2,7 +2,7 @@ databases:
   - name: crimevision-db
     databaseName: crimevision
     user: crimevision
-    plan: basic-256mb
+    plan: free
 
 services:
   # 1. Python AI & Forensics Worker (also serves existing React web dashboard)
@@ -41,7 +41,7 @@ services:
       - key: INTERNAL_SERVICE_TOKEN
         sync: false
       - key: CORS_ORIGINS
-        value: https://crimevision-ai.onrender.com
+        value: https://crimevision-ai-5j85.onrender.com
       - key: GROQ_MODEL
         value: llama-3.3-70b-versatile
       - key: GROQ_API_KEY
@@ -103,4 +103,4 @@ services:
       - key: INTERNAL_SERVICE_TOKEN
         sync: false
       - key: PYTHON_WORKER_URL
-        sync: false
+        value: https://crimevision-ai-5j85.onrender.com
